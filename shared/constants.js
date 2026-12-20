@@ -21,6 +21,7 @@ export const CMD_USE = 2;
 
 export const BOMB_TICKS = 168; // 2.8초 뒤 터짐
 export const FLAME_TICKS = 30; // 폭발이 남아 있는 시간 0.5초
+export const SPENT_FLAME_TICKS = 8; // 블록을 부순 칸의 잔상: 보이기만 하고 피해는 없다
 export const STUCK_TICKS = 390; // 젤리에 갇혀 있는 시간 6.5초
 export const STUCK_GRACE = 36; // 갇힌 직후 0.6초는 건드려도 반응 없음
 export const INVULN_TICKS = 72; // 구출 직후 무적 1.2초

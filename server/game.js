@@ -1,7 +1,7 @@
 // 한 판의 판정을 전부 담당하는 서버 시뮬레이션.
 import {
   COLS, ROWS, U, CELL, DX, DY, PSTATE, ITEM, CMD_BOMB, CMD_USE,
-  BOMB_TICKS, FLAME_TICKS, STUCK_TICKS, STUCK_GRACE, INVULN_TICKS, ROUND_TICKS, SHRINK_EVERY,
+  BOMB_TICKS, FLAME_TICKS, SPENT_FLAME_TICKS, STUCK_TICKS, STUCK_GRACE, INVULN_TICKS, ROUND_TICKS, SHRINK_EVERY,
   START, MAX, HIT, TOUCH, ITEM_CHANCE, ITEM_WEIGHTS, SLIDE_TICKS, SPILL_MAX, CMD_RATE, CMD_BURST, CMD_PER_TICK, CMD_QUEUE_MAX,
 } from '../shared/constants.js';
 import { stepMove, cellOf, idxOf, inBounds, overlapsCell, spiralOrder } from '../shared/sim.js';
@@ -318,8 +318,9 @@ export class Game {
           const cell = this.grid[idx];
           if (cell === CELL.WALL) break;
           if (cell === CELL.BLOCK) {
+            // 블록을 부수는 데 힘을 다 쓴 줄기: 잠깐 보이기만 하고, 부서진 자리로 들어와도 맞지 않는다
             burning.add(idx);
-            this.flames.set(idx, { t: FLAME_TICKS, owner: b.owner });
+            if (!this.flames.has(idx)) this.flames.set(idx, { t: SPENT_FLAME_TICKS, owner: b.owner, spent: true });
             break;
           }
           const other = this.bombs.get(idx);
@@ -371,7 +372,7 @@ export class Game {
       for (let cx = x0; cx <= x0 + 1; cx++) {
         if (!inBounds(cx, cy)) continue;
         const f = this.flames.get(idxOf(cx, cy));
-        if (f && Math.abs(p.x - cx * U) < HIT && Math.abs(p.y - cy * U) < HIT) return f;
+        if (f && !f.spent && Math.abs(p.x - cx * U) < HIT && Math.abs(p.y - cy * U) < HIT) return f;
       }
     }
     return null;

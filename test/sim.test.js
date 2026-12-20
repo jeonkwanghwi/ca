@@ -129,6 +129,27 @@ test('폭탄: 범위만큼 십자로 터지고 블록에서 멈춘다', () => {
   assert.equal(g.flames.size, 0);
 });
 
+test('폭탄: 블록을 부순 줄기는 부서진 자리로 들어온 사람을 가두지 않는다', () => {
+  // [폭탄][블록][사람] → 폭발 직후 사람이 왼쪽(부서진 자리)으로 들어간다
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 3, 3);
+  const b = place(g, 2, 5, 3);
+  g.grid[idxOf(4, 3)] = CELL.BLOCK;
+  a.range = 3;
+  cmd(g, 1, 0, CMD_BOMB);
+  g.step();
+  place(g, 1, 3, 0); // 폭탄 주인은 멀리
+  run(g, BOMB_TICKS);
+  assert.equal(g.grid[idxOf(4, 3)], CELL.EMPTY, '블록이 부서짐');
+  assert.equal(b.state, ALIVE, '블록 뒤에 있던 사람은 안전');
+  for (let i = 0; i < 20; i++) {
+    cmd(g, 2, DIR.LEFT);
+    g.step();
+  }
+  assert.ok(b.x <= 4 * U, '부서진 자리로 들어감');
+  assert.equal(b.state, ALIVE, '이미 블록을 부순 줄기에는 맞지 않음');
+});
+
 test('폭탄: 다른 폭탄을 연쇄로 터뜨린다', () => {
   const g = emptyGame(roster2);
   const a = place(g, 1, 3, 3);
