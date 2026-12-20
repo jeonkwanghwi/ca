@@ -1,8 +1,8 @@
 // 클라이언트 쪽 게임 상태: 서버 스냅샷 반영, 내 캐릭터 예측 이동, 다른 플레이어 보간
 import {
-  COLS, U, CELL, PSTATE, CMD_BOMB, TICK_MS, ROUND_TICKS,
+  COLS, U, CELL, PSTATE, CMD_BOMB, CMD_USE, TICK_MS, ROUND_TICKS, JUMP_COOLDOWN,
 } from '/shared/constants.js';
-import { stepMove, cellOf, idxOf, inBounds, overlapsCell } from '/shared/sim.js';
+import { stepMove, jumpTarget, cellOf, idxOf, inBounds, overlapsCell } from '/shared/sim.js';
 import { getMap } from '/shared/maps.js';
 
 const { ALIVE, OUT } = PSTATE;
@@ -22,11 +22,11 @@ export class ClientGame {
     for (const [id, name, char, team, x, y] of start.players) {
       this.players.set(id, {
         id, name, char, team, x, y, sx: x, sy: y, dir: 2, state: ALIVE, t: 0,
-        bombs: 1, range: 1, spd: 0, soda: 0, moving: 0, kills: 0, buf: [],
+        bombs: 1, range: 1, spd: 0, soda: 0, push: 0, jump: 0, jumpCd: 0, moving: 0, kills: 0, buf: [],
       });
     }
     this.me = this.players.get(myId) || null;
-    this.pred = this.me ? { x: this.me.x, y: this.me.y, dir: 2, state: ALIVE, spd: 0 } : null;
+    this.pred = this.me ? { x: this.me.x, y: this.me.y, dir: 2, state: ALIVE, spd: 0, jump: 0, jumpCd: 0 } : null;
     this.pending = [];
     this.seq = 0;
     this.bombs = new Map();
@@ -67,10 +67,10 @@ export class ClientGame {
     const cmd = [++this.seq, dir, flags];
     let placed = false;
     if (flags & CMD_BOMB && me.state === ALIVE) placed = this.tryGhost(now);
-    this.applyLocal(cmd, now);
+    const jumped = this.applyLocal(cmd, now);
     this.pending.push(cmd);
     if (this.pending.length > 240) this.pending.shift();
-    return { cmd, placed };
+    return { cmd, placed, jumped };
   }
 
   tryGhost(now) {
@@ -84,10 +84,37 @@ export class ClientGame {
     return true;
   }
 
+  /** 내 입력 하나를 예측으로 적용한다. 점프했으면 [출발 칸, 도착 칸]을 돌려준다. */
   applyLocal(cmd, now) {
     const me = this.pred;
-    if (!cmd[1]) return;
+    if (me.jumpCd > 0) me.jumpCd--;
+    if (cmd[2] & CMD_USE && me.state === ALIVE && me.jump > 0 && me.jumpCd === 0) {
+      const dir = cmd[1] || me.dir;
+      const to = jumpTarget(me, dir, (cx, cy) => {
+        const idx = idxOf(cx, cy);
+        return this.grid[idx] === CELL.EMPTY && !this.bombs.has(idx) && !this.ghost.has(idx);
+      });
+      if (to) {
+        const from = [cellOf(me.x), cellOf(me.y)];
+        me.x = to[0] * U;
+        me.y = to[1] * U;
+        me.dir = dir;
+        me.jump--;
+        me.jumpCd = JUMP_COOLDOWN;
+        this.lastMoveAt = now;
+        this.markLeft();
+        return [from, to];
+      }
+    }
+    if (!cmd[1]) return null;
     if (stepMove(me, cmd[1], this.solid)) this.lastMoveAt = now;
+    this.markLeft();
+    return null;
+  }
+
+  /** 내가 빠져나온 폭탄 칸 기억하기 (다시 못 들어가게) */
+  markLeft() {
+    const me = this.pred;
     for (const [idx, b] of this.bombs) {
       if (b.pass.includes(this.myId) && !overlapsCell(me, b.cx, b.cy)) this.left.add(idx);
     }
@@ -120,6 +147,8 @@ export class ClientGame {
       p.soda = e[9];
       p.kills = e[12];
       p.push = e[13];
+      p.jump = e[14];
+      p.jumpCd = e[15];
       if (p.id === this.myId) {
         this.reconcile(p, e[10], now);
       } else {
@@ -167,6 +196,8 @@ export class ClientGame {
     me.y = p.sy;
     me.state = p.state;
     me.spd = p.spd;
+    me.jump = p.jump;
+    me.jumpCd = p.jumpCd;
     let i = 0;
     while (i < this.pending.length && this.pending[i][0] <= ack) i++;
     if (i) this.pending.splice(0, i);

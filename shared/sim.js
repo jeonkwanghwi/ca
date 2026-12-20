@@ -82,6 +82,19 @@ export function stepMove(p, dir, solid) {
   return main !== startMain || perp !== startPerp;
 }
 
+/**
+ * 점프: 지금 서 있는 칸에서 바라보는 방향으로 한 칸(벽·블록·폭탄 무엇이든)을 넘어 두 칸 앞에 내려앉는다.
+ * @param canLand (cx, cy) => 그 칸에 내려앉을 수 있는지 (빈칸이고 폭탄이 없을 때)
+ * @returns 내려앉을 칸 [cx, cy] 또는 null
+ */
+export function jumpTarget(p, dir, canLand) {
+  if (!dir) return null;
+  const cx = cellOf(p.x) + DX[dir] * 2;
+  const cy = cellOf(p.y) + DY[dir] * 2;
+  if (!inBounds(cx, cy) || !canLand(cx, cy)) return null;
+  return [cx, cy];
+}
+
 /** 서든데스 때 바깥에서 안쪽으로 감아 들어오는 칸 순서 */
 export function spiralOrder() {
   const out = [];

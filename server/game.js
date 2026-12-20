@@ -2,9 +2,9 @@
 import {
   COLS, ROWS, U, CELL, DX, DY, PSTATE, ITEM, CMD_BOMB, CMD_USE,
   BOMB_TICKS, FLAME_TICKS, SPENT_FLAME_TICKS, STUCK_TICKS, STUCK_GRACE, INVULN_TICKS, ROUND_TICKS, SHRINK_EVERY,
-  START, MAX, HIT, TOUCH, ITEM_CHANCE, ITEM_WEIGHTS, SLIDE_TICKS, SPILL_MAX, CMD_RATE, CMD_BURST, CMD_PER_TICK, CMD_QUEUE_MAX,
+  START, MAX, HIT, TOUCH, ITEM_CHANCE, ITEM_WEIGHTS, SLIDE_TICKS, SPILL_MAX, JUMP_COOLDOWN, CMD_RATE, CMD_BURST, CMD_PER_TICK, CMD_QUEUE_MAX,
 } from '../shared/constants.js';
-import { stepMove, cellOf, idxOf, inBounds, overlapsCell, spiralOrder } from '../shared/sim.js';
+import { stepMove, jumpTarget, cellOf, idxOf, inBounds, overlapsCell, spiralOrder } from '../shared/sim.js';
 import { buildMap } from '../shared/maps.js';
 
 const { ALIVE, STUCK, OUT } = PSTATE;
@@ -44,13 +44,18 @@ export class Game {
     this.spiral = spiralOrder();
     this.shrinkAt = 0;
 
+    for (const it of map.items) {
+      const idx = idxOf(it.cx, it.cy);
+      this.items.set(idx, { id: ++this.nextId, idx, cx: it.cx, cy: it.cy, type: it.type, protect: 0 });
+    }
+
     const spots = this.assignSpawns(map.spawns, roster);
     roster.forEach((r, i) => {
       const s = spots[i];
       this.players.set(r.id, {
         id: r.id, name: r.name, char: r.char, team: mode === 'team' ? r.team : -1,
         x: s.cx * U, y: s.cy * U, dir: 2, state: ALIVE, t: 0, inv: 0,
-        bombs: START.bombs, range: START.range, spd: START.spd, soda: 0, push: 0,
+        bombs: START.bombs, range: START.range, spd: START.spd, soda: 0, push: 0, jump: 0, jumpCd: 0,
         active: 0, by: 0, kills: 0, lastMove: -99,
         queue: [], budget: 0, ack: 0,
       });
@@ -202,10 +207,13 @@ export class Game {
   }
 
   applyCommand(p, [, dir, flags]) {
+    if (p.jumpCd > 0) p.jumpCd--;
     if (p.state === ALIVE && flags & CMD_BOMB) this.placeBomb(p);
     if (p.state === STUCK && flags & CMD_USE && p.soda > 0 && !this.over) {
       p.soda--;
       this.free(p, p.id);
+    } else if (p.state === ALIVE && flags & CMD_USE && p.jump > 0 && p.jumpCd === 0 && this.jump(p, dir || p.dir)) {
+      return; // 점프한 입력에서는 걷지 않는다
     }
     if (dir) {
       if (stepMove(p, dir, (cx, cy) => this.solid(cx, cy, p))) p.lastMove = this.tick;
@@ -214,6 +222,25 @@ export class Game {
         if (b.pass.has(p.id) && !overlapsCell(p, b.cx, b.cy)) b.pass.delete(p.id);
       }
     }
+  }
+
+  /** 점프 아이템: 한 칸을 넘어 두 칸 앞 빈칸에 내려앉는다 */
+  jump(p, dir) {
+    const to = jumpTarget(p, dir, (cx, cy) => this.grid[idxOf(cx, cy)] === CELL.EMPTY && !this.bombs.has(idxOf(cx, cy)));
+    if (!to) return false;
+    const fx = cellOf(p.x);
+    const fy = cellOf(p.y);
+    p.x = to[0] * U;
+    p.y = to[1] * U;
+    p.dir = dir;
+    p.jump--;
+    p.jumpCd = JUMP_COOLDOWN;
+    p.lastMove = this.tick;
+    for (const b of this.bombs.values()) {
+      if (b.pass.has(p.id) && !overlapsCell(p, b.cx, b.cy)) b.pass.delete(p.id);
+    }
+    this.events.push(['jump', p.id, fx, fy, to[0], to[1]]);
+    return true;
   }
 
   tryPush(p, dir) {
@@ -262,6 +289,7 @@ export class Game {
     for (let i = START.range; i < p.range; i++) bag.push(ITEM.RANGE);
     for (let i = START.spd; i < p.spd; i++) bag.push(ITEM.SPEED);
     if (p.push) bag.push(ITEM.PUSH);
+    for (let i = 0; i < p.jump; i++) bag.push(ITEM.JUMP);
     shuffle(bag, this.rng);
     const free = [];
     for (let idx = 0; idx < this.grid.length; idx++) {
@@ -363,6 +391,7 @@ export class Game {
     else if (type === ITEM.SODA) p.soda = Math.min(MAX.soda, p.soda + 1);
     else if (type === ITEM.MAX) p.range = MAX.range;
     else if (type === ITEM.PUSH) p.push = 1;
+    else if (type === ITEM.JUMP) p.jump = Math.min(MAX.jump, p.jump + 1);
   }
 
   flameHit(p) {
@@ -454,7 +483,7 @@ export class Game {
       left: ROUND_TICKS - this.tick,
       p: [...this.players.values()].map((p) => [
         p.id, p.x, p.y, p.dir, p.state, p.state === STUCK ? p.t : p.inv,
-        p.bombs, p.range, p.spd, p.soda, p.ack, this.tick - p.lastMove < 5 ? 1 : 0, p.kills, p.push,
+        p.bombs, p.range, p.spd, p.soda, p.ack, this.tick - p.lastMove < 5 ? 1 : 0, p.kills, p.push, p.jump, p.jumpCd,
       ]),
       b: [...this.bombs.values()].map((b) => [b.id, b.cx, b.cy, b.t, b.owner, [...b.pass]]),
       f: [...this.flames.keys()],

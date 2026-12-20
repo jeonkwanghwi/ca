@@ -437,6 +437,7 @@ const STAT_ITEMS = [
   ['spd', ITEM.SPEED, '속도'],
   ['soda', ITEM.SODA, '소다'],
   ['push', ITEM.PUSH, '장갑'],
+  ['jump', ITEM.JUMP, '점프'],
 ];
 const statEls = {};
 function buildStats() {
@@ -546,6 +547,13 @@ function onEvent(e) {
     }
     case 'push':
       sfx.push();
+      break;
+    case 'jump':
+      // 내 점프는 키를 누른 순간 이미 보여 줬다
+      if (e[1] !== game.myId) {
+        renderer.jumpFx(e[1], [e[2], e[3]], [e[4], e[5]]);
+        sfx.jump();
+      }
       break;
     case 'spill':
       break;
@@ -694,7 +702,7 @@ function updateHud(game) {
     }
     s.last = v;
     s.num.textContent = v;
-    s.box.classList.toggle('dim', (key === 'soda' || key === 'push') && v === 0);
+    s.box.classList.toggle('dim', (key === 'soda' || key === 'push' || key === 'jump') && v === 0);
   }
 }
 
@@ -717,6 +725,10 @@ function frame() {
       if (r) {
         batch.push(r.cmd);
         if (r.placed) sfx.place();
+        if (r.jumped) {
+          renderer.jumpFx(game.myId, r.jumped[0], r.jumped[1]);
+          sfx.jump();
+        }
       }
     }
     if (batch.length) net.send({ t: 'in', c: batch });

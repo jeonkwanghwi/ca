@@ -1,6 +1,8 @@
 // 오리지널 맵. 왼쪽 위 1/4(8x7)만 손으로 그리고 좌우·상하로 뒤집어 15x13을 만든다.
-// '#' 부서지지 않는 벽, 'o' 부서지는 블록, '.' 빈칸, 'S' 바깥쪽 시작 위치, 's' 안쪽 시작 위치
-import { COLS, ROWS, CELL } from './constants.js';
+// '#' 부서지지 않는 벽, 'o' 부서지는 블록, '.' 빈칸, 'S' 바깥쪽 시작 위치, 's' 안쪽 시작 위치,
+// 'j' 시작부터 점프 아이템이 놓인 빈칸
+// divided: true 인 맵은 가운데 세로줄이 통째로 벽이라 점프로만 건너간다
+import { COLS, ROWS, CELL, ITEM } from './constants.js';
 
 const QW = 8;
 const QH = 7;
@@ -156,6 +158,22 @@ export const MAPS = [
       'oooo.o.#',
     ],
   },
+  {
+    id: 'divide',
+    name: '얼음 장벽',
+    theme: 'divide',
+    desc: '가운데가 벽으로 완전히 막혀 있어 점프 아이템으로만 건너간다',
+    divided: true,
+    quad: [
+      'S.ooo.o#',
+      '.#o#oo.#',
+      'oo.jo#o#',
+      'o#o#o.o#',
+      'oo.os.j#',
+      '.#oo.#o#',
+      'o.o#oo.#',
+    ],
+  },
 ];
 
 export const MAP_IDS = MAPS.map((m) => m.id);
@@ -169,12 +187,14 @@ export function buildMap(id) {
   const grid = new Uint8Array(COLS * ROWS);
   const outer = [];
   const inner = [];
+  const items = [];
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const qx = x < QW ? x : COLS - 1 - x;
       const qy = y < QH ? y : ROWS - 1 - y;
       const ch = def.quad[qy][qx];
       grid[y * COLS + x] = ch === '#' ? CELL.WALL : ch === 'o' ? CELL.BLOCK : CELL.EMPTY;
+      if (ch === 'j') items.push({ cx: x, cy: y, type: ITEM.JUMP });
       if (ch === 'S' || ch === 's') {
         (ch === 'S' ? outer : inner).push({ cx: x, cy: y, side: x < COLS / 2 ? 0 : 1 });
       }
@@ -185,5 +205,8 @@ export function buildMap(id) {
     const pick = (left, top) => list.find((s) => (s.cx < COLS / 2) === left && (s.cy < ROWS / 2) === top);
     return [pick(true, true), pick(false, false), pick(false, true), pick(true, false)].filter(Boolean);
   };
-  return { id: def.id, name: def.name, desc: def.desc, theme: def.theme, grid, spawns: [...order(outer), ...order(inner)] };
+  return {
+    id: def.id, name: def.name, desc: def.desc, theme: def.theme, divided: !!def.divided,
+    grid, items, spawns: [...order(outer), ...order(inner)],
+  };
 }

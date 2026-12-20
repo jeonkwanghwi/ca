@@ -76,6 +76,10 @@ export const sfx = {
     tone(base * 1.5, 0.08, { type: 'triangle', gain: 0.22, delay: 0.06 });
     tone(base * 2, 0.14, { type: 'triangle', gain: 0.2, delay: 0.12 });
   },
+  jump: () => {
+    tone(330, 0.16, { type: 'triangle', gain: 0.22, to: 760 });
+    tone(520, 0.1, { type: 'sine', gain: 0.12, delay: 0.14, to: 300 });
+  },
   push: () => {
     noise(0.12, { gain: 0.25, cutoff: 900 });
     tone(240, 0.16, { type: 'sine', gain: 0.25, to: 420 });

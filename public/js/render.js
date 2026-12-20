@@ -5,6 +5,7 @@ import { CHARS, drawChar } from './chars.js';
 const { STUCK, OUT } = PSTATE;
 // 운영체제의 "동작 줄이기"가 켜져 있으면 화면 흔들림을 끈다
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+const JUMP_FX_MS = 260;
 
 export const THEMES = {
   sugar: {
@@ -47,6 +48,11 @@ export const THEMES = {
     wall: { top: '#56657c', side: '#3b475b', hi: '#8392a8' },
     block: { top: '#9fd3ff', side: '#5aa6e6', hi: '#d4ecff', mark: '#3f86c4', style: 'cube' },
   },
+  divide: {
+    floorA: '#eef6ff', floorB: '#e0edfb', edge: '#b3cbe8',
+    wall: { top: '#7fb6e8', side: '#4d86c0', hi: '#b5dafb' },
+    block: { top: '#ffffff', side: '#c7d9ef', hi: '#f4f9ff', mark: '#a5bfdf', style: 'cube' },
+  },
   whale: {
     floorA: '#e2f4fb', floorB: '#d1ecf7', edge: '#9fcfe4',
     wall: { top: '#2d5f8a', side: '#1d4466', hi: '#5c8fbb' },
@@ -68,6 +74,7 @@ const ITEM_STYLE = {
   [ITEM.SODA]: { ring: '#8b5cf6', bg: '#f3eeff' },
   [ITEM.MAX]: { ring: '#f2a900', bg: '#fff8e1' },
   [ITEM.PUSH]: { ring: '#f06a4a', bg: '#fff0ec' },
+  [ITEM.JUMP]: { ring: '#e0559b', bg: '#ffeef6' },
 };
 
 /** 아이템을 먹었을 때 띄우는 글씨 */
@@ -78,6 +85,7 @@ export const ITEM_TEXT = {
   [ITEM.SODA]: '탈출 소다!',
   [ITEM.MAX]: '줄기 최대!',
   [ITEM.PUSH]: '밀기 장갑!',
+  [ITEM.JUMP]: '점프 +1',
 };
 export const ITEM_COLOR = Object.fromEntries(Object.entries(ITEM_STYLE).map(([k, v]) => [k, v.ring]));
 
@@ -264,6 +272,20 @@ function drawItemIcon(ctx, type, x, y, s) {
       ctx.arc(x + s * bx, y + s * by, s * br, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (type === ITEM.JUMP) {
+    roundRect(ctx, x - s * 0.06, y + s * 0.02, s * 0.12, s * 0.15, s * 0.02);
+    ctx.fill();
+    ctx.lineWidth = s * 0.055;
+    ctx.beginPath();
+    ctx.moveTo(x - s * 0.19, y + s * 0.14);
+    ctx.quadraticCurveTo(x, y - s * 0.3, x + s * 0.17, y + s * 0.08);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.21, y + s * 0.15);
+    ctx.lineTo(x + s * 0.08, y + s * 0.07);
+    ctx.lineTo(x + s * 0.2, y + s * 0.0);
+    ctx.closePath();
+    ctx.fill();
   } else if (type === ITEM.PUSH) {
     // 둥근 장갑과 미는 방향 줄
     ctx.beginPath();
@@ -341,6 +363,12 @@ export class Renderer {
     this.fx = [];
     this.shake = 0;
     this.bubbles = new Map(); // 플레이어 id → {text, until}
+    this.jumps = new Map(); // 플레이어 id → {fx, fy, tx, ty, start} (칸 좌표)
+  }
+
+  /** 점프 연출: 출발 칸에서 도착 칸까지 포물선으로 그린다 (판정은 이미 끝난 상태) */
+  jumpFx(id, from, to) {
+    this.jumps.set(id, { fx: from[0], fy: from[1], tx: to[0], ty: to[1], start: performance.now() });
   }
 
   say(id, text) {
@@ -467,6 +495,23 @@ export class Renderer {
 
     // 플레이어 (아래쪽이 위에 겹치도록)
     const list = [...game.players.values()].filter((p) => p.state !== OUT).sort((a, b) => a.y - b.y);
+    // 점프 중인 사람은 포물선 위치로 그린다
+    const nowMs = performance.now();
+    const lift = new Map();
+    for (const p of list) {
+      const j = this.jumps.get(p.id);
+      if (!j) continue;
+      const k = (nowMs - j.start) / JUMP_FX_MS;
+      if (k >= 1) {
+        this.jumps.delete(p.id);
+        continue;
+      }
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; // 가운데가 빠르고 양끝이 부드럽게
+      p.x = (j.fx + (j.tx - j.fx) * e) * U;
+      p.y = (j.fy + (j.ty - j.fy) * e) * U;
+      lift.set(p.id, Math.sin(Math.PI * k) * ts * 0.75);
+    }
+    this.lift = lift;
     for (const p of list) this.drawPlayer(game, p, t);
     this.drawBubbles(game);
     for (const p of list) this.drawTag(game, p);
@@ -651,7 +696,7 @@ export class Renderer {
     const stuck = p.state === STUCK;
     const ring = game.mode === 'team' ? TEAMS[p.team].color : p.id === game.myId ? '#ffd23f' : null;
     if (p.state !== STUCK && p.t > 0 && Math.floor(t * 12) % 2) ctx.globalAlpha = 0.45; // 무적 깜빡임
-    const bob = stuck ? Math.sin(t * 3 + p.id) * ts * 0.04 - ts * 0.06 : 0;
+    const bob = stuck ? Math.sin(t * 3 + p.id) * ts * 0.04 - ts * 0.06 : -(this.lift && this.lift.get(p.id) || 0);
     drawChar(ctx, x, y + bob, ts, p.char, { dir: stuck ? 2 : p.dir, t: t + p.id * 0.7, moving: p.moving && !stuck, dizzy: stuck, ring });
     ctx.globalAlpha = 1;
     if (stuck) {

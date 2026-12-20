@@ -56,7 +56,17 @@ test('맵: 크기, 시작 위치 8곳, 벽에 갇힌 칸 없음', () => {
         const ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
         if (m.grid[idxOf(nx, ny)] !== CELL.WALL) stack.push(idxOf(nx, ny));
+        else if (m.divided && nx === (COLS - 1) / 2 && dy === 0) {
+          // 점프: 가운데 벽 한 칸을 넘어 반대편으로
+          const lx = nx + dx;
+          if (lx >= 0 && lx < COLS && m.grid[idxOf(lx, ny)] !== CELL.WALL) stack.push(idxOf(lx, ny));
+        }
       }
+    }
+    if (m.divided) {
+      for (let y = 0; y < ROWS; y++) assert.equal(m.grid[idxOf((COLS - 1) / 2, y)], CELL.WALL, `${def.id}: 가운데 세로줄은 모두 벽`);
+      const jumps = m.items.filter((it) => it.type === ITEM.JUMP);
+      assert.ok(jumps.some((it) => it.cx < (COLS - 1) / 2) && jumps.some((it) => it.cx > (COLS - 1) / 2), `${def.id}: 양쪽에 점프 아이템`);
     }
     const open = [...m.grid].filter((c) => c !== CELL.WALL).length;
     assert.equal(seen.size, open, `${def.id}: 벽으로 막힌 구역이 있음`);
@@ -347,6 +357,57 @@ test('밀기 장갑: 폭탄 앞에서 밀면 막힐 때까지 미끄러지고, �
   run(g, 40);
   assert.ok(g.bombs.has(idxOf(8, 3)), '벽 앞까지 미끄러짐');
   assert.equal(g.bombs.size, 1);
+});
+
+test('점프: 한 칸(벽)을 넘어 두 칸 앞 빈칸에 내려앉고, 아이템을 하나 쓴다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 2, 3);
+  place(g, 2, 14, 12);
+  g.grid[idxOf(3, 3)] = CELL.WALL;
+  a.jump = 2;
+  a.dir = DIR.RIGHT;
+
+  // 키를 계속 누르고 있어도 한 번만 뛴다
+  for (let i = 0; i < 5; i++) {
+    cmd(g, 1, 0, CMD_USE);
+    g.step();
+  }
+  assert.equal(a.x, 4 * U);
+  assert.equal(a.y, 3 * U);
+  assert.equal(a.jump, 1);
+
+  // 내려앉을 칸이 벽이면 뛰지 않는다
+  g.grid[idxOf(6, 3)] = CELL.WALL;
+  run(g, 30);
+  cmd(g, 1, DIR.RIGHT, CMD_USE);
+  g.step();
+  assert.ok(a.x < 6 * U, '벽 위로는 못 내려앉음');
+  assert.equal(a.jump, 1, '실패한 점프는 아이템을 쓰지 않음');
+});
+
+test('점프: 갇혔을 때 Shift는 점프가 아니라 탈출 소다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 2, 3);
+  place(g, 2, 14, 12);
+  a.jump = 1;
+  a.soda = 1;
+  a.state = STUCK;
+  a.t = STUCK_TICKS;
+  cmd(g, 1, DIR.RIGHT, CMD_USE);
+  g.step();
+  assert.equal(a.state, ALIVE);
+  assert.equal(a.soda, 0);
+  assert.equal(a.jump, 1);
+  assert.ok(a.x < 4 * U);
+});
+
+test('얼음 장벽 맵: 가운데가 막혀 있고 시작부터 양쪽에 점프 아이템이 있다', () => {
+  const g = new Game({ mapId: 'divide', mode: 'team', roster: roster2, rng: () => 0.5 });
+  const jumps = [...g.items.values()].filter((it) => it.type === ITEM.JUMP);
+  assert.ok(jumps.length >= 2);
+  const p1 = g.players.get(1);
+  const p2 = g.players.get(2);
+  assert.ok((p1.x < 7 * U) !== (p2.x < 7 * U), '팀전은 벽 양쪽에서 시작');
 });
 
 test('탈락하면 모은 아이템이 맵에 흩어진다', () => {

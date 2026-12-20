@@ -14,7 +14,7 @@ export const DIR = { NONE: 0, UP: 1, DOWN: 2, LEFT: 3, RIGHT: 4 };
 export const DX = [0, 0, 0, -1, 1];
 export const DY = [0, -1, 1, 0, 0];
 export const PSTATE = { ALIVE: 0, STUCK: 1, OUT: 2 };
-export const ITEM = { COUNT: 1, RANGE: 2, SPEED: 3, SODA: 4, MAX: 5, PUSH: 6 };
+export const ITEM = { COUNT: 1, RANGE: 2, SPEED: 3, SODA: 4, MAX: 5, PUSH: 6, JUMP: 7 };
 
 export const CMD_BOMB = 1;
 export const CMD_USE = 2;
@@ -31,7 +31,7 @@ export const COUNTDOWN_MS = 3000;
 export const RESULT_MS = 6000;
 
 export const START = { bombs: 1, range: 1, spd: 0 };
-export const MAX = { bombs: 8, range: 8, spd: 6, soda: 1 };
+export const MAX = { bombs: 8, range: 8, spd: 6, soda: 1, jump: 2 };
 export const BASE_SPEED = 62; // 틱당 이동량 (약 3.7칸/초)
 export const SPEED_STEP = 8;
 export const STUCK_SPEED = 12;
@@ -47,7 +47,9 @@ export const ITEM_WEIGHTS = [
   [ITEM.SODA, 11],
   [ITEM.MAX, 5],
   [ITEM.PUSH, 7],
+  [ITEM.JUMP, 6],
 ];
+export const JUMP_COOLDOWN = 20; // 점프 뒤 다시 점프할 수 있을 때까지의 입력 수(약 0.33초). 키를 누르고 있어도 한 번만 뛰게
 export const SLIDE_TICKS = 4; // 밀린 폭탄이 한 칸 미끄러지는 데 걸리는 틱
 export const SPILL_MAX = 5; // 탈락하면 모은 아이템 중 이만큼까지 맵에 흩뿌린다
 
