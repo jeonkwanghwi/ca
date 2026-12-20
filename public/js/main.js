@@ -548,8 +548,9 @@ function showResult(msg) {
   clearTimeout(state.cdTimer);
   stopBgm();
   const overlay = $('overlay');
-  const banner = el('div', 'banner');
   const won = msg.winners.includes(state.myId);
+  const banner = el('div', 'banner ' + (won ? 'win' : 'lose'));
+  banner.append(el('div', 'tag', msg.result.type === 'draw' ? '무승부' : won ? '승리' : game.me ? '패배' : '경기 종료'));
   let title;
   if (msg.result.type === 'draw') title = '무승부';
   else if (msg.result.type === 'team') title = `${TEAMS[msg.result.team].name} 승리!`;
@@ -604,6 +605,11 @@ function updateHud(game) {
     const s = statEls[key];
     const v = me ? (key === 'spd' ? me.spd + 1 : me[key]) : 0;
     if (s.last === v) continue;
+    if (s.last >= 0 && v > s.last) {
+      s.box.classList.remove('bump');
+      void s.box.offsetWidth;
+      s.box.classList.add('bump');
+    }
     s.last = v;
     s.num.textContent = v;
     s.box.classList.toggle('dim', (key === 'soda' || key === 'push') && v === 0);

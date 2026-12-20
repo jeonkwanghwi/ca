@@ -456,12 +456,16 @@ export class Renderer {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = 'round';
+        // 맵 가장자리에서도 글씨가 잘리지 않도록 안쪽으로 밀어 넣는다
+        const half = ctx.measureText(f.text).width / 2 + size * 0.3;
+        const tx = Math.min(Math.max(px, half), COLS * ts - half);
+        const ty = Math.max(py, size * 0.8);
         ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
         ctx.lineWidth = Math.max(3, size * 0.28);
         ctx.strokeStyle = '#ffffff';
-        ctx.strokeText(f.text, px, py);
+        ctx.strokeText(f.text, tx, ty);
         ctx.fillStyle = f.color;
-        ctx.fillText(f.text, px, py);
+        ctx.fillText(f.text, tx, ty);
       } else if (f.ring) {
         ctx.strokeStyle = f.color;
         ctx.globalAlpha = (1 - k) * 0.7;
