@@ -150,6 +150,40 @@ test('폭탄: 블록을 부순 줄기는 부서진 자리로 들어온 사람을
   assert.equal(b.state, ALIVE, '이미 블록을 부순 줄기에는 맞지 않음');
 });
 
+test('폭탄: 블록이 있어도 블록 앞까지 뻗은 줄기는 그대로 사람을 가둔다', () => {
+  // [폭탄][사람][빈칸][블록] → 블록 앞 칸에 서 있던 사람은 맞는다
+  const g1 = emptyGame(roster2);
+  const a1 = place(g1, 1, 2, 3);
+  const b1 = place(g1, 2, 3, 3);
+  g1.grid[idxOf(5, 3)] = CELL.BLOCK;
+  a1.range = 4;
+  cmd(g1, 1, 0, CMD_BOMB);
+  g1.step();
+  place(g1, 1, 2, 0);
+  b1.x = 3 * U; // 폭탄 위에서 시작하지 않도록 옆 칸에 그대로 둔다
+  run(g1, BOMB_TICKS);
+  assert.equal(g1.grid[idxOf(5, 3)], CELL.EMPTY, '블록이 부서짐');
+  assert.equal(b1.state, STUCK, '블록 앞 줄기에 맞음');
+
+  // [폭탄][빈칸][빈칸][블록][사람] → 폭발 직후 블록 앞 빈칸(줄기가 남은 칸)으로 들어가면 맞는다
+  const g2 = emptyGame(roster2);
+  const a2 = place(g2, 1, 2, 3);
+  const b2 = place(g2, 2, 6, 3);
+  g2.grid[idxOf(5, 3)] = CELL.BLOCK;
+  a2.range = 4;
+  cmd(g2, 1, 0, CMD_BOMB);
+  g2.step();
+  place(g2, 1, 2, 0);
+  run(g2, BOMB_TICKS);
+  assert.equal(b2.state, ALIVE, '블록 뒤에서는 안전');
+  for (let i = 0; i < 25 && b2.state === ALIVE; i++) {
+    cmd(g2, 2, DIR.LEFT);
+    g2.step();
+  }
+  assert.equal(b2.state, STUCK, '부서진 자리를 지나 줄기가 남은 칸에 닿으면 맞음');
+  assert.ok(b2.x < 5 * U, '부서진 자리(5,3)에서는 맞지 않고 그 너머에서 맞음');
+});
+
 test('폭탄: 다른 폭탄을 연쇄로 터뜨린다', () => {
   const g = emptyGame(roster2);
   const a = place(g, 1, 3, 3);
