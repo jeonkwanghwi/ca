@@ -3,6 +3,8 @@ import { COLS, ROWS, U, CELL, PSTATE, ITEM, BOMB_TICKS, TICK_MS, STUCK_TICKS, TE
 import { CHARS, drawChar } from './chars.js';
 
 const { STUCK, OUT } = PSTATE;
+// 운영체제의 "동작 줄이기"가 켜져 있으면 화면 흔들림을 끈다
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export const THEMES = {
   sugar: {
@@ -423,10 +425,10 @@ export class Renderer {
     if (e[0] === 'brk') this.burst(e[1], e[2], th.block.top, 7, 1.1), this.burst(e[1], e[2], th.block.side, 4, 0.9);
     else if (e[0] === 'boom') {
       this.ring(e[1], e[2], JELLY.edge);
-      this.shake = Math.min(1, this.shake + 0.5);
+      if (!REDUCED_MOTION.matches) this.shake = Math.min(1, this.shake + 0.5);
     } else if (e[0] === 'drop') {
       this.burst(e[1], e[2], th.wall.top, 6, 1.2);
-      this.shake = Math.min(1, this.shake + 0.25);
+      if (!REDUCED_MOTION.matches) this.shake = Math.min(1, this.shake + 0.25);
     } else if (e[0] === 'item') this.burst(e[3], e[4], ITEM_STYLE[e[2]].ring, 6, 0.8);
     else if (e[0] === 'out' || e[0] === 'free' || e[0] === 'stuck') {
       const p = game.players.get(e[1]);

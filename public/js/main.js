@@ -16,6 +16,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 
+const seenSlots = new Set(); // 대기실에서 이미 등장 효과를 보여 준 사람
 const state = { myId: 0, room: null, game: null, screen: 'home', acc: 0, last: 0, cdTimer: null };
 const input = new Input();
 const renderer = new Renderer($('board'));
@@ -86,6 +87,7 @@ nameInput.addEventListener('keydown', (e) => e.key === 'Enter' && enter(codeInpu
 
 function goHome(message) {
   stopBgm();
+  seenSlots.clear(); // 다른 방에 들어가면 번호가 다시 1부터라 새로 보여 준다
   if (net) net.close();
   net = null;
   state.room = null;
@@ -149,6 +151,12 @@ function onMessage(msg) {
 // ───────── 대기실 ─────────
 // 맵 목록은 이름만, 고른(또는 마우스를 올린) 맵은 오른쪽에 크게 보여 준다
 let mapViewShown = '';
+function swapMapView() {
+  const fig = $('map-view').parentElement;
+  fig.classList.remove('swap');
+  void fig.offsetWidth;
+  fig.classList.add('swap');
+}
 function showMapView(id) {
   if (id === mapViewShown) return;
   mapViewShown = id;
@@ -170,6 +178,7 @@ function showMapView(id) {
   }
   const m = buildMap(id);
   paintMapPreview(cv, m.grid, m.theme, m.spawns);
+  swapMapView();
   $('map-view-name').textContent = m.name;
   $('map-view-desc').textContent = m.desc || '';
 }
@@ -372,7 +381,9 @@ function renderLobby() {
       slots.append(el('div', 'slot empty', '빈 자리'));
       continue;
     }
-    const s = el('div', 'slot' + (p.id === state.myId ? ' me' : '') + (p.id !== room.host && p.ready ? ' ready' : ''));
+    const s = el('div', 'slot' + (p.id === state.myId ? ' me' : '') + (p.id !== room.host && p.ready ? ' ready' : '') + (seenSlots.has(p.id) ? '' : ' joined'));
+    if (!seenSlots.has(p.id)) s.style.animationDelay = `${(i % 4) * 40}ms`;
+    seenSlots.add(p.id);
     const badges = el('div', 'badges');
     if (p.id === room.host) badges.append(el('span', 'badge host', '방장'));
     if (p.id === state.myId) badges.append(el('span', 'badge', '나'));
