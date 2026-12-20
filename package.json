@@ -1,0 +1,20 @@
+{
+  "name": "mallangpang",
+  "version": "0.1.0",
+  "private": true,
+  "description": "말랑팡 - 2~8인 온라인 젤리 폭탄 대전 게임",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

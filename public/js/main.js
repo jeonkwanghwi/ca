@@ -1,0 +1,498 @@
+// 화면 전환과 전체 연결
+import { TICK_MS, TICK_HZ, PSTATE, ITEM, TEAMS, MAX_PLAYERS, ROUND_TICKS } from '/shared/constants.js';
+import { MAPS, buildMap, getMap } from '/shared/maps.js';
+import { Net } from './net.js';
+import { Input } from './input.js';
+import { ClientGame } from './game.js';
+import { Renderer, paintItemIcon, paintMapPreview } from './render.js';
+import { CHARS, paintAvatar } from './chars.js';
+import { initAudio, sfx, isMuted, setMuted, startBgm, speedUpBgm, stopBgm } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+
+const state = { myId: 0, room: null, game: null, screen: 'home', acc: 0, last: 0, cdTimer: null };
+const input = new Input();
+const renderer = new Renderer($('board'));
+let net = null;
+
+// ───────── 공통 ─────────
+function show(screen) {
+  state.screen = screen;
+  for (const id of ['home', 'lobby', 'play']) $(id).classList.toggle('hidden', id !== screen);
+  input.enabled = screen === 'play';
+  if (screen !== 'play') input.reset();
+}
+
+let toastTimer = null;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+}
+
+function refreshMute() {
+  for (const id of ['mute-lobby', 'mute-play']) $(id).textContent = isMuted() ? '소리 꺼짐' : '소리 켜짐';
+}
+for (const id of ['mute-lobby', 'mute-play']) {
+  $(id).addEventListener('click', (e) => {
+    initAudio();
+    setMuted(!isMuted());
+    refreshMute();
+    e.currentTarget.blur();
+  });
+}
+refreshMute();
+
+// ───────── 홈 ─────────
+const nameInput = $('name');
+const codeInput = $('code');
+nameInput.value = localStorage.getItem('mp_name') || '';
+const urlRoom = new URLSearchParams(location.search).get('room');
+if (urlRoom) codeInput.value = urlRoom.slice(0, 4);
+
+async function enter(kind) {
+  initAudio();
+  sfx.click();
+  const name = nameInput.value.trim() || '말랑이';
+  localStorage.setItem('mp_name', name);
+  const code = codeInput.value.trim();
+  if (kind === 'join' && !/^\d{4}$/.test(code)) {
+    $('home-msg').textContent = '방 번호 4자리를 입력해 주세요.';
+    return;
+  }
+  $('home-msg').textContent = '연결 중…';
+  if (net) net.close();
+  net = new Net(onMessage, onClose);
+  try {
+    await net.connect();
+  } catch {
+    $('home-msg').textContent = '서버에 연결하지 못했어요.';
+    return;
+  }
+  net.send(kind === 'create' ? { t: 'create', name } : { t: 'join', name, code });
+}
+$('create').addEventListener('click', () => enter('create'));
+$('join').addEventListener('click', () => enter('join'));
+codeInput.addEventListener('keydown', (e) => e.key === 'Enter' && enter('join'));
+nameInput.addEventListener('keydown', (e) => e.key === 'Enter' && enter(codeInput.value.trim() ? 'join' : 'create'));
+
+function goHome(message) {
+  stopBgm();
+  if (net) net.close();
+  net = null;
+  state.room = null;
+  state.game = null;
+  clearTimeout(state.cdTimer);
+  history.replaceState(null, '', location.pathname);
+  show('home');
+  $('home-msg').textContent = message || '';
+}
+
+function onClose() {
+  goHome('서버와 연결이 끊겼어요.');
+}
+
+// ───────── 서버 메시지 ─────────
+function onMessage(msg) {
+  switch (msg.t) {
+    case 'welcome':
+      state.myId = msg.id;
+      history.replaceState(null, '', `?room=${msg.code}`);
+      $('home-msg').textContent = '';
+      break;
+    case 'room':
+      state.room = msg;
+      if (msg.phase === 'lobby') {
+        if (state.screen !== 'lobby') {
+          state.game = null;
+          clearTimeout(state.cdTimer);
+          $('overlay').classList.add('hidden');
+          show('lobby');
+        }
+        renderLobby();
+      } else if (state.screen === 'home') {
+        show('lobby'); // 곧 start 메시지가 와서 관전 화면으로 넘어간다
+        renderLobby();
+      }
+      break;
+    case 'start':
+      startGame(msg);
+      break;
+    case 's':
+      if (state.game) {
+        const events = state.game.onSnapshot(msg, performance.now());
+        for (const e of events) onEvent(e);
+      }
+      break;
+    case 'over':
+      showResult(msg);
+      break;
+    case 'err':
+      if (msg.fatal) goHome(msg.msg);
+      else if (state.screen === 'lobby') $('lobby-msg').textContent = msg.msg;
+      else toast(msg.msg);
+      break;
+  }
+}
+
+// ───────── 대기실 ─────────
+const mapPreviews = new Map();
+function buildMapButtons() {
+  const box = $('maps');
+  for (const def of MAPS) {
+    const b = el('button');
+    b.dataset.map = def.id;
+    const c = el('canvas');
+    c.dataset.w = '60';
+    b.append(c, el('div', null, def.name));
+    box.append(b);
+    mapPreviews.set(def.id, c);
+  }
+  const r = el('button');
+  r.dataset.map = 'random';
+  r.append(el('div', 'rand', '?'), el('div', null, '랜덤'));
+  box.append(r);
+  for (const def of MAPS) paintMapPreview(mapPreviews.get(def.id), buildMap(def.id).grid, def.theme);
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b && !b.disabled) {
+      sfx.click();
+      net.send({ t: 'cfg', map: b.dataset.map });
+    }
+  });
+}
+function buildCharButtons() {
+  const box = $('chars');
+  CHARS.forEach((c, i) => {
+    const b = el('button');
+    b.dataset.char = i;
+    const cv = el('canvas');
+    cv.dataset.size = '46';
+    b.append(cv, el('div', null, c.name));
+    box.append(b);
+    paintAvatar(cv, i);
+  });
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) {
+      sfx.click();
+      net.send({ t: 'set', char: Number(b.dataset.char) });
+    }
+  });
+}
+function buildTeamButtons() {
+  const box = $('teams');
+  TEAMS.forEach((t, i) => {
+    const b = el('button', null, t.name);
+    b.dataset.team = i;
+    box.append(b);
+  });
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) {
+      sfx.click();
+      net.send({ t: 'set', team: Number(b.dataset.team) });
+    }
+  });
+}
+buildMapButtons();
+buildCharButtons();
+buildTeamButtons();
+
+$('modes').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b && !b.disabled) {
+    sfx.click();
+    net.send({ t: 'cfg', mode: b.dataset.mode });
+  }
+});
+$('start').addEventListener('click', () => {
+  initAudio();
+  $('lobby-msg').textContent = '';
+  net.send({ t: 'start' });
+});
+$('leave').addEventListener('click', () => goHome(''));
+$('copy').addEventListener('click', async () => {
+  const link = `${location.origin}/?room=${state.room.code}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('초대 링크를 복사했어요. 친구에게 보내세요!');
+  } catch {
+    toast(link);
+  }
+});
+
+function renderLobby() {
+  const room = state.room;
+  if (!room) return;
+  const me = room.players.find((p) => p.id === state.myId);
+  const isHost = room.host === state.myId;
+  const team = room.mode === 'team';
+  $('room-code').textContent = room.code;
+  $('count').textContent = `${room.players.length} / ${MAX_PLAYERS}`;
+
+  const slots = $('slots');
+  slots.replaceChildren();
+  for (let i = 0; i < MAX_PLAYERS; i++) {
+    const p = room.players[i];
+    if (!p) {
+      slots.append(el('div', 'slot empty', '빈 자리'));
+      continue;
+    }
+    const s = el('div', 'slot' + (p.id === state.myId ? ' me' : ''));
+    const badges = el('div', 'badges');
+    if (p.id === room.host) badges.append(el('span', 'badge host', '방장'));
+    if (p.id === state.myId) badges.append(el('span', 'badge', '나'));
+    const cv = el('canvas');
+    cv.dataset.size = '76';
+    s.append(badges, cv, el('div', 'nm', p.name), el('div', 'sub', `${CHARS[p.char].name} · ${p.wins}승`));
+    if (team) {
+      const bar = el('div', 'team-bar');
+      bar.style.background = TEAMS[p.team].color;
+      s.append(bar);
+      s.style.borderColor = TEAMS[p.team].color;
+    }
+    slots.append(s);
+    paintAvatar(cv, p.char, team ? TEAMS[p.team].color : null);
+  }
+
+  for (const b of $('chars').children) b.classList.toggle('on', me && Number(b.dataset.char) === me.char);
+  $('team-box').classList.toggle('hidden', !team);
+  for (const b of $('teams').children) {
+    const on = me && Number(b.dataset.team) === me.team;
+    b.classList.toggle('on', on);
+    b.style.borderColor = on ? TEAMS[b.dataset.team].color : '';
+    b.style.color = on ? TEAMS[b.dataset.team].color : '';
+  }
+  for (const b of $('modes').children) {
+    b.classList.toggle('on', b.dataset.mode === room.mode);
+    b.disabled = !isHost;
+  }
+  for (const b of $('maps').children) {
+    b.classList.toggle('on', b.dataset.map === room.map);
+    b.disabled = !isHost;
+  }
+  $('host-note').textContent = isHost ? '' : '(방장만 변경)';
+  const start = $('start');
+  start.classList.toggle('hidden', !isHost);
+  start.disabled = room.players.length < room.min;
+  const host = room.players.find((p) => p.id === room.host);
+  if (!isHost) $('lobby-msg').textContent = `${host ? host.name : '방장'} 님이 시작하기를 기다리는 중…`;
+  else if (room.players.length < room.min) $('lobby-msg').textContent = `${room.min}명 이상 모이면 시작할 수 있어요. 초대 링크를 보내 보세요.`;
+  else if ($('lobby-msg').textContent.includes('기다리는') || $('lobby-msg').textContent.includes('모이면')) $('lobby-msg').textContent = '';
+}
+
+// ───────── 게임 ─────────
+const STAT_ITEMS = [
+  ['bombs', ITEM.COUNT, '폭탄'],
+  ['range', ITEM.RANGE, '범위'],
+  ['spd', ITEM.SPEED, '속도'],
+  ['soda', ITEM.SODA, '소다'],
+];
+const statEls = {};
+function buildStats() {
+  const box = $('stats');
+  for (const [key, type, label] of STAT_ITEMS) {
+    const s = el('div', 'stat');
+    const cv = el('canvas');
+    cv.dataset.size = '30';
+    const num = el('span', null, '0');
+    s.append(cv, el('small', null, label), num);
+    box.append(s);
+    paintItemIcon(cv, type);
+    statEls[key] = { box: s, num, last: -1 };
+  }
+}
+buildStats();
+
+const cards = new Map();
+function buildRoster(game) {
+  const box = $('roster');
+  box.replaceChildren();
+  cards.clear();
+  const list = [...game.players.values()].sort((a, b) => a.team - b.team || a.id - b.id);
+  for (const p of list) {
+    const card = el('div', 'pcard' + (p.id === game.myId ? ' me' : ''));
+    card.style.borderLeftColor = game.mode === 'team' ? TEAMS[p.team].color : CHARS[p.char].shade;
+    const cv = el('canvas');
+    cv.dataset.size = '38';
+    const info = el('div', 'info');
+    const st = el('div', 'st', '');
+    info.append(el('div', 'nm', p.name), st);
+    card.append(cv, info);
+    box.append(card);
+    paintAvatar(cv, p.char);
+    cards.set(p.id, { card, st, state: -1, kills: -1 });
+  }
+}
+
+function startGame(msg) {
+  const game = new ClientGame(msg, state.myId);
+  state.game = game;
+  state.acc = 0;
+  renderer.fx.length = 0;
+  buildRoster(game);
+  $('play-code').textContent = state.room ? state.room.code : '';
+  $('play-mode').textContent = game.mode === 'team' ? '팀전' : '개인전';
+  $('play-map').textContent = game.mapName;
+  show('play');
+  const overlay = $('overlay');
+  overlay.replaceChildren();
+  overlay.classList.remove('hidden');
+  clearTimeout(state.cdTimer);
+  if (msg.late) {
+    overlay.append(el('div', 'note', '이번 판은 관전 중이에요. 다음 판부터 참가합니다.'));
+    return;
+  }
+  const ends = performance.now() + msg.cd;
+  let shown = 0;
+  const tick = () => {
+    const left = ends - performance.now();
+    const n = Math.ceil(left / 1000);
+    if (left <= 0) {
+      overlay.replaceChildren(el('div', 'count', '시작!'));
+      sfx.go();
+      startBgm();
+      state.cdTimer = setTimeout(() => {
+        if (state.game === game && !game.over) overlay.classList.add('hidden');
+      }, 600);
+      return;
+    }
+    if (n !== shown) {
+      shown = n;
+      overlay.replaceChildren(el('div', 'count', String(n)));
+      sfx.tick();
+    }
+    state.cdTimer = setTimeout(tick, 50);
+  };
+  tick();
+}
+
+function onEvent(e) {
+  const game = state.game;
+  renderer.onEvent(e, game);
+  switch (e[0]) {
+    case 'place':
+      if (e[3] !== game.myId) sfx.place();
+      break;
+    case 'boom':
+      sfx.boom();
+      break;
+    case 'item':
+      if (e[1] === game.myId) sfx.item();
+      break;
+    case 'stuck':
+      sfx.stuck();
+      break;
+    case 'free':
+      sfx.free();
+      break;
+    case 'out':
+      sfx.out();
+      break;
+    case 'sd':
+      sfx.alarm();
+      speedUpBgm();
+      toast('서든데스! 바깥부터 벽이 떨어집니다.');
+      break;
+  }
+}
+
+function showResult(msg) {
+  const game = state.game;
+  if (!game) return;
+  game.over = true;
+  clearTimeout(state.cdTimer);
+  stopBgm();
+  const overlay = $('overlay');
+  const banner = el('div', 'banner');
+  const won = msg.winners.includes(state.myId);
+  let title;
+  if (msg.result.type === 'draw') title = '무승부';
+  else if (msg.result.type === 'team') title = `${TEAMS[msg.result.team].name} 승리!`;
+  else {
+    const p = game.players.get(msg.result.id);
+    title = `${p ? p.name : '?'} 승리!`;
+  }
+  const h = el('h3', null, title);
+  if (msg.result.type === 'team') h.style.color = TEAMS[msg.result.team].color;
+  banner.append(h, el('p', null, game.me ? (won ? '이겼어요! 곧 대기실로 돌아갑니다.' : '곧 대기실로 돌아갑니다.') : '곧 대기실로 돌아갑니다.'));
+  overlay.replaceChildren(banner);
+  overlay.classList.remove('hidden');
+  if (won) sfx.win();
+  else sfx.lose();
+}
+
+function updateHud(game) {
+  const left = game.timeLeft;
+  const timer = $('timer');
+  if (left > 0) {
+    const sec = Math.ceil(left / TICK_HZ);
+    timer.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    timer.classList.toggle('danger', sec <= 10);
+  } else {
+    timer.textContent = '서든데스';
+    timer.classList.add('danger');
+  }
+  $('ping').textContent = net ? `${net.ping}ms` : '';
+  for (const p of game.players.values()) {
+    const c = cards.get(p.id);
+    if (!c || (c.state === p.state && c.kills === p.kills)) continue;
+    c.state = p.state;
+    c.kills = p.kills;
+    c.card.classList.toggle('stuck', p.state === PSTATE.STUCK);
+    c.card.classList.toggle('out', p.state === PSTATE.OUT);
+    const status = p.state === PSTATE.STUCK ? '갇힘!' : p.state === PSTATE.OUT ? '탈락' : '생존';
+    c.st.textContent = p.kills ? `${status} · 처치 ${p.kills}` : status;
+  }
+  const me = game.me;
+  for (const [key] of STAT_ITEMS) {
+    const s = statEls[key];
+    const v = me ? (key === 'spd' ? me.spd + 1 : me[key]) : 0;
+    if (s.last === v) continue;
+    s.last = v;
+    s.num.textContent = v;
+    s.box.classList.toggle('dim', key === 'soda' && v === 0);
+  }
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  // rAF가 넘겨주는 시각은 프레임 시작 시각이라 메시지 수신 시각보다 과거일 수 있다. 한 가지 시계만 쓴다.
+  const now = performance.now();
+  const dt = Math.min(100, now - (state.last || now));
+  state.last = now;
+  const game = state.game;
+  if (!game || state.screen !== 'play') return;
+  const phase = state.room ? state.room.phase : 'lobby';
+  if (phase === 'play' || phase === 'result') {
+    state.acc += dt;
+    if (state.acc > TICK_MS * 8) state.acc = TICK_MS * 8;
+    const batch = [];
+    while (state.acc >= TICK_MS) {
+      state.acc -= TICK_MS;
+      const r = game.localStep(input.dir(), input.flags(), now);
+      if (r) {
+        batch.push(r.cmd);
+        if (r.placed) sfx.place();
+      }
+    }
+    if (batch.length) net.send({ t: 'in', c: batch });
+  }
+  game.update(now, dt);
+  renderer.draw(game, now, dt);
+  updateHud(game);
+}
+requestAnimationFrame(frame);
+window.addEventListener('resize', () => renderer.resize());
+
+// 자동 테스트와 디버깅용
+window.__mp = { state, input, renderer, ROUND_TICKS, getMap };

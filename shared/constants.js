@@ -1,0 +1,62 @@
+// 서버와 클라이언트가 함께 쓰는 상수.
+// 위치는 전부 정수 단위(U = 타일 한 칸)로 계산해서 양쪽 결과가 정확히 같게 한다.
+
+export const COLS = 15;
+export const ROWS = 13;
+export const U = 1000;
+
+export const TICK_HZ = 60;
+export const TICK_MS = 1000 / TICK_HZ;
+export const SNAP_EVERY = 2; // 30Hz 스냅샷
+
+export const CELL = { EMPTY: 0, WALL: 1, BLOCK: 2 };
+export const DIR = { NONE: 0, UP: 1, DOWN: 2, LEFT: 3, RIGHT: 4 };
+export const DX = [0, 0, 0, -1, 1];
+export const DY = [0, -1, 1, 0, 0];
+export const PSTATE = { ALIVE: 0, STUCK: 1, OUT: 2 };
+export const ITEM = { COUNT: 1, RANGE: 2, SPEED: 3, SODA: 4, MAX: 5 };
+
+export const CMD_BOMB = 1;
+export const CMD_USE = 2;
+
+export const BOMB_TICKS = 168; // 2.8초 뒤 터짐
+export const FLAME_TICKS = 30; // 폭발이 남아 있는 시간 0.5초
+export const STUCK_TICKS = 390; // 젤리에 갇혀 있는 시간 6.5초
+export const STUCK_GRACE = 36; // 갇힌 직후 0.6초는 건드려도 반응 없음
+export const INVULN_TICKS = 72; // 구출 직후 무적 1.2초
+export const ROUND_TICKS = 150 * TICK_HZ; // 2분 30초 뒤 서든데스
+export const SHRINK_EVERY = 18; // 서든데스 때 벽이 떨어지는 간격
+export const COUNTDOWN_MS = 3000;
+export const RESULT_MS = 6000;
+
+export const START = { bombs: 1, range: 1, spd: 0 };
+export const MAX = { bombs: 8, range: 8, spd: 6, soda: 1 };
+export const BASE_SPEED = 62; // 틱당 이동량 (약 3.7칸/초)
+export const SPEED_STEP = 8;
+export const STUCK_SPEED = 12;
+
+export const HIT = 600; // 폭발 판정: 칸 중심에서 이 거리 안이면 맞음
+export const TOUCH = 620; // 플레이어끼리 닿는 판정
+
+export const ITEM_CHANCE = 0.46;
+export const ITEM_WEIGHTS = [
+  [ITEM.COUNT, 30],
+  [ITEM.RANGE, 30],
+  [ITEM.SPEED, 24],
+  [ITEM.SODA, 11],
+  [ITEM.MAX, 5],
+];
+
+export const MAX_PLAYERS = 8;
+export const MIN_PLAYERS = 2;
+export const NAME_MAX = 10;
+
+export const CMD_RATE = 1.25; // 틱당 처리할 수 있는 입력 수(밀린 입력을 조금씩 따라잡도록 1보다 약간 크게)
+export const CMD_BURST = 10; // 지연으로 몰려온 입력을 한꺼번에 따라잡는 한도
+export const CMD_PER_TICK = 4;
+export const CMD_QUEUE_MAX = 40;
+
+export const TEAMS = [
+  { name: '딸기팀', color: '#ff5d7a' },
+  { name: '블루베리팀', color: '#5b8cff' },
+];

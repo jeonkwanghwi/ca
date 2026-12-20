@@ -1,0 +1,293 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  COLS, ROWS, U, CELL, DIR, PSTATE, ITEM, CMD_BOMB, CMD_USE, BOMB_TICKS, FLAME_TICKS, STUCK_TICKS,
+  STUCK_GRACE, ROUND_TICKS, BASE_SPEED, MAX,
+} from '../shared/constants.js';
+import { stepMove, idxOf, spiralOrder } from '../shared/sim.js';
+import { MAPS, buildMap } from '../shared/maps.js';
+import { Game } from '../server/game.js';
+
+const { ALIVE, STUCK, OUT } = PSTATE;
+
+function emptyGame(roster, mode = 'ffa') {
+  const g = new Game({ mapId: 'sugar', mode, roster, rng: () => 0.99 }); // 0.99 → 아이템 안 나옴
+  g.grid.fill(CELL.EMPTY);
+  return g;
+}
+const roster2 = [
+  { id: 1, name: 'a', char: 0, team: 0 },
+  { id: 2, name: 'b', char: 1, team: 1 },
+];
+function place(g, id, cx, cy) {
+  const p = g.players.get(id);
+  p.x = cx * U;
+  p.y = cy * U;
+  return p;
+}
+let seq = 0;
+function cmd(g, id, dir, flags = 0) {
+  g.pushCommands(id, [[++seq, dir, flags]]);
+}
+function run(g, n) {
+  for (let i = 0; i < n; i++) g.step();
+}
+
+test('맵: 크기, 시작 위치 8곳, 벽에 갇힌 칸 없음', () => {
+  for (const def of MAPS) {
+    assert.equal(def.quad.length, 7, def.id);
+    for (const row of def.quad) assert.equal(row.length, 8, def.id);
+    const m = buildMap(def.id);
+    assert.equal(m.grid.length, COLS * ROWS);
+    assert.equal(m.spawns.length, 8, def.id);
+    assert.equal(m.spawns.filter((s) => s.side === 0).length, 4);
+
+    // 벽이 아닌 모든 칸이 서로 이어져 있어야 한다 (블록은 부술 수 있으니 통과로 취급)
+    const seen = new Set();
+    const stack = [idxOf(m.spawns[0].cx, m.spawns[0].cy)];
+    while (stack.length) {
+      const i = stack.pop();
+      if (seen.has(i)) continue;
+      seen.add(i);
+      const x = i % COLS;
+      const y = (i - x) / COLS;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        if (m.grid[idxOf(nx, ny)] !== CELL.WALL) stack.push(idxOf(nx, ny));
+      }
+    }
+    const open = [...m.grid].filter((c) => c !== CELL.WALL).length;
+    assert.equal(seen.size, open, `${def.id}: 벽으로 막힌 구역이 있음`);
+
+    // 시작 위치 주변에 첫 폭탄을 피할 빈칸이 있어야 한다 (빈칸 3칸 이상 연결)
+    for (const s of m.spawns) {
+      const region = new Set();
+      const st = [idxOf(s.cx, s.cy)];
+      while (st.length) {
+        const i = st.pop();
+        if (region.has(i)) continue;
+        region.add(i);
+        const x = i % COLS;
+        const y = (i - x) / COLS;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+          if (m.grid[idxOf(nx, ny)] === CELL.EMPTY) st.push(idxOf(nx, ny));
+        }
+      }
+      assert.ok(region.size >= 3, `${def.id}: (${s.cx},${s.cy}) 주변이 너무 좁음`);
+    }
+  }
+});
+
+test('이동: 빈 통로를 정해진 속도로 가고 벽 앞에서 멈춘다', () => {
+  const p = { x: 0, y: 0, dir: 2, state: ALIVE, spd: 0 };
+  const solid = (cx, cy) => cx < 0 || cy < 0 || cx > 3 || cy > 3;
+  stepMove(p, DIR.RIGHT, solid);
+  assert.equal(p.x, BASE_SPEED);
+  for (let i = 0; i < 200; i++) stepMove(p, DIR.RIGHT, solid);
+  assert.equal(p.x, 3 * U);
+  assert.equal(stepMove(p, DIR.RIGHT, solid), false);
+  assert.equal(p.dir, DIR.RIGHT);
+});
+
+test('이동: 통로에서 어긋나 있으면 중심으로 미끄러진 뒤 전진한다', () => {
+  // (1,1)에 벽. 플레이어가 x=0 열에서 y=1.3 위치, 오른쪽으로 가려 함 → 가까운 행(1)은 막힘, 먼 행(2)로 미끄러짐
+  const solid = (cx, cy) => cx < 0 || cy < 0 || cx > 4 || cy > 4 || (cx === 1 && cy === 1);
+  const p = { x: 0, y: 1300, dir: 2, state: ALIVE, spd: 0 };
+  for (let i = 0; i < 40; i++) stepMove(p, DIR.RIGHT, solid);
+  assert.equal(p.y, 2 * U);
+  assert.ok(p.x > 0);
+  // 항상 한 축은 칸에 맞아 있어야 한다
+  assert.ok(p.x % U === 0 || p.y % U === 0);
+});
+
+test('폭탄: 범위만큼 십자로 터지고 블록에서 멈춘다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 5, 5);
+  place(g, 2, 14, 12);
+  a.range = 3;
+  g.grid[idxOf(7, 5)] = CELL.BLOCK;
+  g.grid[idxOf(5, 4)] = CELL.WALL;
+  cmd(g, 1, 0, CMD_BOMB);
+  g.step();
+  assert.equal(g.bombs.size, 1);
+  place(g, 1, 0, 12);
+  run(g, BOMB_TICKS);
+  assert.equal(g.bombs.size, 0);
+  const f = (x, y) => g.flames.has(idxOf(x, y));
+  assert.ok(f(5, 5) && f(6, 5) && f(2, 5) && f(5, 8));
+  assert.ok(!f(1, 5) && !f(5, 9), '범위 밖');
+  assert.ok(!f(5, 4) && !f(5, 3), '벽 뒤');
+  assert.ok(!f(8, 5), '블록 뒤');
+  assert.equal(g.grid[idxOf(7, 5)], CELL.EMPTY, '블록 파괴');
+  assert.equal(a.active, 0);
+  run(g, FLAME_TICKS + 1);
+  assert.equal(g.flames.size, 0);
+});
+
+test('폭탄: 다른 폭탄을 연쇄로 터뜨린다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 3, 3);
+  place(g, 2, 14, 12);
+  a.bombs = 2;
+  a.range = 2;
+  cmd(g, 1, 0, CMD_BOMB);
+  g.step();
+  place(g, 1, 5, 3);
+  run(g, 60);
+  cmd(g, 1, 0, CMD_BOMB);
+  g.step();
+  place(g, 1, 0, 12);
+  assert.equal(g.bombs.size, 2);
+  run(g, BOMB_TICKS - 61);
+  assert.equal(g.bombs.size, 0, '두 번째 폭탄도 같이 터져야 함');
+  assert.ok(g.flames.has(idxOf(7, 3)));
+});
+
+test('폭탄: 놓은 사람은 빠져나올 수 있지만 다시 들어갈 수 없다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 3, 3);
+  place(g, 2, 14, 12);
+  cmd(g, 1, 0, CMD_BOMB);
+  g.step();
+  for (let i = 0; i < 30; i++) {
+    cmd(g, 1, DIR.RIGHT);
+    g.step();
+  }
+  assert.ok(a.x >= 4 * U, '폭탄 위에서 빠져나옴');
+  for (let i = 0; i < 60; i++) {
+    cmd(g, 1, DIR.LEFT);
+    g.step();
+  }
+  assert.equal(a.x, 4 * U, '폭탄 칸으로 못 돌아감');
+});
+
+test('개인전: 폭발에 맞으면 갇히고, 시간이 지나면 탈락해 상대가 이긴다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 3, 3);
+  place(g, 2, 14, 12);
+  cmd(g, 1, 0, CMD_BOMB);
+  run(g, BOMB_TICKS + 1);
+  assert.equal(a.state, STUCK);
+  assert.equal(g.over, false);
+  run(g, STUCK_TICKS + 1);
+  assert.equal(a.state, OUT);
+  assert.equal(g.over, true);
+  assert.deepEqual(g.result, { type: 'player', id: 2 });
+  assert.deepEqual(g.winners(), [2]);
+});
+
+test('개인전: 갇힌 상대를 건드리면 바로 탈락시킨다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 3, 3);
+  const b = place(g, 2, 9, 9);
+  cmd(g, 1, 0, CMD_BOMB);
+  run(g, BOMB_TICKS + 1);
+  assert.equal(a.state, STUCK);
+  run(g, FLAME_TICKS + STUCK_GRACE);
+  place(g, 2, 3, 3);
+  g.step();
+  assert.equal(a.state, OUT);
+  assert.equal(b.kills, 1);
+  assert.deepEqual(g.result, { type: 'player', id: 2 });
+});
+
+test('팀전: 같은 편이 닿으면 구출, 상대가 닿으면 탈락', () => {
+  const roster = [
+    { id: 1, name: 'a', char: 0, team: 0 },
+    { id: 2, name: 'b', char: 1, team: 0 },
+    { id: 3, name: 'c', char: 2, team: 1 },
+  ];
+  const g = emptyGame(roster, 'team');
+  const a = place(g, 1, 3, 3);
+  place(g, 2, 9, 9);
+  place(g, 3, 14, 12);
+  cmd(g, 1, 0, CMD_BOMB);
+  run(g, BOMB_TICKS + 1);
+  assert.equal(a.state, STUCK);
+  run(g, FLAME_TICKS + STUCK_GRACE);
+  place(g, 2, 3, 3);
+  g.step();
+  assert.equal(a.state, ALIVE, '구출됨');
+  assert.ok(a.inv > 0, '구출 직후 무적');
+
+  // 다시 갇히게 한 뒤 상대가 닿으면 탈락
+  place(g, 2, 9, 9);
+  run(g, 100);
+  cmd(g, 1, 0, CMD_BOMB);
+  run(g, BOMB_TICKS + 1);
+  assert.equal(a.state, STUCK);
+  run(g, FLAME_TICKS + STUCK_GRACE);
+  place(g, 3, 3, 3);
+  g.step();
+  assert.equal(a.state, OUT);
+  assert.equal(g.over, false, '0번 팀에 한 명 남음');
+  g.removePlayer(2);
+  assert.equal(g.over, true);
+  assert.deepEqual(g.result, { type: 'team', team: 1 });
+  assert.deepEqual(g.winners(), [3]);
+});
+
+test('아이템: 주우면 능력치가 오르고, 소다로 스스로 탈출한다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 3, 3);
+  place(g, 2, 14, 12);
+  const drop = (type, cx, cy) => g.items.set(idxOf(cx, cy), { id: 99, idx: idxOf(cx, cy), cx, cy, type, protect: 0 });
+  drop(ITEM.COUNT, 3, 3);
+  g.step();
+  assert.equal(a.bombs, 2);
+  drop(ITEM.MAX, 3, 3);
+  g.step();
+  assert.equal(a.range, MAX.range);
+  drop(ITEM.SODA, 3, 3);
+  g.step();
+  assert.equal(a.soda, 1);
+  a.state = STUCK;
+  a.t = 100;
+  cmd(g, 1, 0, CMD_USE);
+  g.step();
+  assert.equal(a.state, ALIVE);
+  assert.equal(a.soda, 0);
+});
+
+test('서든데스: 시간이 지나면 바깥부터 벽이 떨어지고 결국 판이 끝난다', () => {
+  const g = emptyGame(roster2);
+  place(g, 1, 0, 0);
+  place(g, 2, 7, 6);
+  g.tick = ROUND_TICKS - 1;
+  g.step();
+  assert.equal(g.grid[idxOf(0, 0)], CELL.WALL);
+  assert.equal(g.players.get(1).state, OUT);
+  assert.equal(g.over, true);
+  assert.equal(spiralOrder().length, COLS * ROWS);
+  assert.equal(new Set(spiralOrder()).size, COLS * ROWS);
+});
+
+test('혼자 하는 판: 바로 끝나지 않고 탈락해야 끝난다', () => {
+  for (const mode of ['ffa', 'team']) {
+    const g = emptyGame([{ id: 1, name: 'a', char: 0, team: 0 }], mode);
+    place(g, 1, 0, 0);
+    run(g, 10);
+    assert.equal(g.over, false, mode);
+    g.players.get(1).state = OUT;
+    g.step();
+    assert.equal(g.over, true, mode);
+    assert.deepEqual(g.result, { type: 'draw' });
+  }
+});
+
+test('팀전 시작 위치: 팀끼리 같은 쪽에서 시작한다', () => {
+  const roster = [];
+  for (let i = 1; i <= 8; i++) roster.push({ id: i, name: 'p' + i, char: i - 1, team: i % 2 });
+  const g = new Game({ mapId: 'mint', mode: 'team', roster });
+  const cells = new Set();
+  for (const p of g.players.values()) {
+    assert.equal(p.x < (COLS * U) / 2, p.team === 0);
+    cells.add(`${p.x},${p.y}`);
+  }
+  assert.equal(cells.size, 8, '시작 위치가 겹치지 않음');
+});

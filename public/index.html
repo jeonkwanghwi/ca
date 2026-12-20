@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>말랑팡</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<section id="home" class="screen">
+  <div class="home-card">
+    <h1 class="logo"><span>말</span><span>랑</span><span>팡</span></h1>
+    <p class="tagline">친구들과 2~8명이 함께 하는 젤리 폭탄 대전</p>
+    <label class="field">
+      <span>닉네임</span>
+      <input id="name" maxlength="10" placeholder="말랑이" autocomplete="off">
+    </label>
+    <button id="create" class="btn primary">방 만들기</button>
+    <div class="or">또는</div>
+    <div class="join-row">
+      <input id="code" inputmode="numeric" maxlength="4" placeholder="방 번호 4자리" autocomplete="off">
+      <button id="join" class="btn">입장</button>
+    </div>
+    <p id="home-msg" class="msg"></p>
+  </div>
+</section>
+
+<section id="lobby" class="screen hidden">
+  <header class="lobby-head">
+    <h1 class="logo small"><span>말</span><span>랑</span><span>팡</span></h1>
+    <div class="room-chip">방 번호 <b id="room-code">----</b></div>
+    <button id="copy" class="btn ghost">초대 링크 복사</button>
+    <span class="spacer"></span>
+    <button id="mute-lobby" class="btn ghost mute"></button>
+    <button id="leave" class="btn ghost">나가기</button>
+  </header>
+  <div class="lobby-body">
+    <div class="panel players-panel">
+      <h2>참가자 <span id="count"></span></h2>
+      <div id="slots" class="slots"></div>
+      <p class="help">이동 <kbd>←↑↓→</kbd> 또는 <kbd>WASD</kbd> · 젤리 폭탄 <kbd>Space</kbd> · 탈출 소다 <kbd>Shift</kbd></p>
+    </div>
+    <div class="panel side-panel">
+      <h2>내 캐릭터</h2>
+      <div id="chars" class="chars"></div>
+      <div id="team-box">
+        <h2>팀</h2>
+        <div id="teams" class="seg"></div>
+      </div>
+      <h2>모드 <small id="host-note"></small></h2>
+      <div id="modes" class="seg">
+        <button data-mode="ffa">개인전</button>
+        <button data-mode="team">팀전</button>
+      </div>
+      <h2>맵</h2>
+      <div id="maps" class="maps"></div>
+      <button id="start" class="btn primary big">게임 시작</button>
+      <p id="lobby-msg" class="msg"></p>
+    </div>
+  </div>
+</section>
+
+<section id="play" class="screen hidden">
+  <header class="topbar">
+    <span class="room-chip">방 <b id="play-code"></b></span>
+    <span id="play-mode" class="chip"></span>
+    <span id="play-map" class="chip"></span>
+    <span class="spacer"></span>
+    <span id="timer" class="timer">2:30</span>
+    <span class="spacer"></span>
+    <span id="ping" class="chip"></span>
+    <button id="mute-play" class="btn ghost mute"></button>
+  </header>
+  <div class="stage">
+    <aside id="roster" class="roster"></aside>
+    <div class="board-wrap">
+      <canvas id="board"></canvas>
+      <div id="overlay" class="overlay hidden"></div>
+    </div>
+  </div>
+  <footer id="stats" class="stats"></footer>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

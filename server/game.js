@@ -1,0 +1,399 @@
+// 한 판의 판정을 전부 담당하는 서버 시뮬레이션.
+import {
+  COLS, ROWS, U, CELL, DX, DY, PSTATE, ITEM, CMD_BOMB, CMD_USE,
+  BOMB_TICKS, FLAME_TICKS, STUCK_TICKS, STUCK_GRACE, INVULN_TICKS, ROUND_TICKS, SHRINK_EVERY,
+  START, MAX, HIT, TOUCH, ITEM_CHANCE, ITEM_WEIGHTS, CMD_RATE, CMD_BURST, CMD_PER_TICK, CMD_QUEUE_MAX,
+} from '../shared/constants.js';
+import { stepMove, cellOf, idxOf, inBounds, overlapsCell, spiralOrder } from '../shared/sim.js';
+import { buildMap } from '../shared/maps.js';
+
+const { ALIVE, STUCK, OUT } = PSTATE;
+const ITEM_TOTAL = ITEM_WEIGHTS.reduce((a, [, w]) => a + w, 0);
+
+function shuffle(list, rng) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+export class Game {
+  /**
+   * @param opts.mapId   맵 id
+   * @param opts.mode    'ffa' | 'team'
+   * @param opts.roster  [{id, name, char, team}]
+   * @param opts.rng     테스트용 난수
+   */
+  constructor({ mapId, mode, roster, rng = Math.random }) {
+    const map = buildMap(mapId);
+    this.mapId = map.id;
+    this.mode = mode;
+    this.rng = rng;
+    this.grid = map.grid;
+    this.tick = 0;
+    this.nextId = 0;
+    this.players = new Map();
+    this.bombs = new Map(); // 칸 번호 -> 폭탄
+    this.flames = new Map(); // 칸 번호 -> {t, owner}
+    this.items = new Map(); // 칸 번호 -> 아이템
+    this.events = [];
+    this.gridDirty = false;
+    this.over = false;
+    this.result = null;
+    this.spiral = spiralOrder();
+    this.shrinkAt = 0;
+
+    const spots = this.assignSpawns(map.spawns, roster);
+    roster.forEach((r, i) => {
+      const s = spots[i];
+      this.players.set(r.id, {
+        id: r.id, name: r.name, char: r.char, team: mode === 'team' ? r.team : -1,
+        x: s.cx * U, y: s.cy * U, dir: 2, state: ALIVE, t: 0, inv: 0,
+        bombs: START.bombs, range: START.range, spd: START.spd, soda: 0,
+        active: 0, by: 0, kills: 0, lastMove: -99,
+        queue: [], budget: 0, ack: 0,
+      });
+    });
+  }
+
+  assignSpawns(spawns, roster) {
+    const n = roster.length;
+    if (this.mode !== 'team') {
+      const chosen = shuffle(spawns.slice(0, n), this.rng);
+      return roster.map((_, i) => chosen[i]);
+    }
+    // 팀전: 0번 팀은 왼쪽, 1번 팀은 오른쪽에서 시작. 자리가 모자라면 남는 곳으로.
+    const pools = [0, 1].map((side) => shuffle(spawns.filter((s) => s.side === side), this.rng));
+    const out = new Array(n);
+    const late = [];
+    roster.forEach((r, i) => {
+      const pool = pools[r.team === 1 ? 1 : 0];
+      if (pool.length) out[i] = pool.shift();
+      else late.push(i);
+    });
+    const rest = [...pools[0], ...pools[1]];
+    for (const i of late) out[i] = rest.shift();
+    return out;
+  }
+
+  gridString() {
+    return Array.from(this.grid).join('');
+  }
+
+  roster() {
+    return [...this.players.values()].map((p) => [p.id, p.name, p.char, p.team, p.x, p.y]);
+  }
+
+  solid(cx, cy, p) {
+    if (!inBounds(cx, cy)) return true;
+    const idx = idxOf(cx, cy);
+    if (this.grid[idx] !== CELL.EMPTY) return true;
+    const b = this.bombs.get(idx);
+    return b ? !b.pass.has(p.id) : false;
+  }
+
+  pushCommands(id, cmds) {
+    const p = this.players.get(id);
+    if (!p || p.state === OUT || !Array.isArray(cmds)) return;
+    for (const c of cmds.slice(0, 16)) {
+      if (!Array.isArray(c)) continue;
+      const [seq, dir, flags] = c;
+      if (!Number.isInteger(seq) || !Number.isInteger(dir) || dir < 0 || dir > 4) continue;
+      p.queue.push([seq, dir, flags | 0]);
+    }
+    if (p.queue.length > CMD_QUEUE_MAX) p.queue.splice(0, p.queue.length - CMD_QUEUE_MAX);
+  }
+
+  removePlayer(id) {
+    const p = this.players.get(id);
+    if (!p || p.state === OUT) return;
+    this.eliminate(p, 0);
+    this.checkWin();
+  }
+
+  step() {
+    this.tick++;
+
+    // 1. 입력 처리
+    for (const p of this.players.values()) {
+      if (p.state === OUT) {
+        p.queue.length = 0;
+        continue;
+      }
+      p.budget = Math.min(p.budget + CMD_RATE, CMD_BURST);
+      let n = 0;
+      while (p.queue.length && p.budget >= 1 && n < CMD_PER_TICK) {
+        const c = p.queue.shift();
+        p.budget--;
+        n++;
+        this.applyCommand(p, c);
+        p.ack = c[0];
+      }
+    }
+
+    // 2. 아이템 줍기
+    for (const it of this.items.values()) if (it.protect > 0) it.protect--;
+    for (const p of this.players.values()) {
+      if (p.state !== ALIVE) continue;
+      const idx = idxOf(cellOf(p.x), cellOf(p.y));
+      const it = this.items.get(idx);
+      if (it) {
+        this.items.delete(idx);
+        this.applyItem(p, it.type);
+        this.events.push(['item', p.id, it.type, it.cx, it.cy]);
+      }
+    }
+
+    // 3. 폭발 잔상 줄이기 → 폭탄 타이머
+    for (const [idx, f] of this.flames) if (--f.t <= 0) this.flames.delete(idx);
+    const due = [];
+    for (const b of this.bombs.values()) if (--b.t <= 0) due.push(b);
+    if (due.length) this.detonate(due);
+
+    if (!this.over) {
+      // 4. 폭발에 맞았는지
+      for (const p of this.players.values()) {
+        if (p.inv > 0) p.inv--;
+        if (p.state !== ALIVE || p.inv > 0) continue;
+        const f = this.flameHit(p);
+        if (f) {
+          p.state = STUCK;
+          p.t = STUCK_TICKS;
+          p.by = f.owner;
+          this.events.push(['stuck', p.id]);
+        }
+      }
+
+      // 5. 갇힌 플레이어: 같은 편이 닿으면 구출, 상대가 닿으면 탈락, 시간이 다 되면 탈락
+      for (const s of this.players.values()) {
+        if (s.state !== STUCK) continue;
+        s.t--;
+        let toucher = null;
+        if (STUCK_TICKS - s.t >= STUCK_GRACE) {
+          let best = Infinity;
+          for (const a of this.players.values()) {
+            if (a === s || a.state !== ALIVE) continue;
+            const dx = Math.abs(a.x - s.x);
+            const dy = Math.abs(a.y - s.y);
+            if (dx >= TOUCH || dy >= TOUCH) continue;
+            const friend = this.mode === 'team' && a.team === s.team;
+            const d = dx + dy - (friend ? 1 : 0); // 같은 거리면 구출이 우선
+            if (d < best) {
+              best = d;
+              toucher = a;
+            }
+          }
+        }
+        if (toucher) {
+          if (this.mode === 'team' && toucher.team === s.team) this.free(s, toucher.id);
+          else this.eliminate(s, toucher.id);
+        } else if (s.t <= 0) {
+          this.eliminate(s, s.by);
+        }
+      }
+
+      // 6. 서든데스
+      if (this.tick >= ROUND_TICKS) this.shrink();
+
+      this.checkWin();
+    }
+  }
+
+  applyCommand(p, [, dir, flags]) {
+    if (p.state === ALIVE && flags & CMD_BOMB) this.placeBomb(p);
+    if (p.state === STUCK && flags & CMD_USE && p.soda > 0 && !this.over) {
+      p.soda--;
+      this.free(p, p.id);
+    }
+    if (dir) {
+      if (stepMove(p, dir, (cx, cy) => this.solid(cx, cy, p))) p.lastMove = this.tick;
+      for (const b of this.bombs.values()) {
+        if (b.pass.has(p.id) && !overlapsCell(p, b.cx, b.cy)) b.pass.delete(p.id);
+      }
+    }
+  }
+
+  placeBomb(p) {
+    const cx = cellOf(p.x);
+    const cy = cellOf(p.y);
+    const idx = idxOf(cx, cy);
+    if (p.active >= p.bombs || this.bombs.has(idx) || this.grid[idx] !== CELL.EMPTY) return false;
+    const b = { id: ++this.nextId, cx, cy, idx, owner: p.id, range: p.range, t: BOMB_TICKS, pass: new Set() };
+    for (const q of this.players.values()) {
+      if (q.state !== OUT && overlapsCell(q, cx, cy)) b.pass.add(q.id);
+    }
+    this.bombs.set(idx, b);
+    p.active++;
+    this.events.push(['place', cx, cy, p.id]);
+    return true;
+  }
+
+  detonate(initial) {
+    const queue = [...initial];
+    const burning = new Set();
+    while (queue.length) {
+      const b = queue.shift();
+      if (this.bombs.get(b.idx) !== b) continue;
+      this.bombs.delete(b.idx);
+      const owner = this.players.get(b.owner);
+      if (owner) owner.active = Math.max(0, owner.active - 1);
+      this.events.push(['boom', b.cx, b.cy, b.range]);
+      this.flameAt(b.idx, b.owner);
+      for (let d = 1; d <= 4; d++) {
+        for (let i = 1; i <= b.range; i++) {
+          const cx = b.cx + DX[d] * i;
+          const cy = b.cy + DY[d] * i;
+          if (!inBounds(cx, cy)) break;
+          const idx = idxOf(cx, cy);
+          const cell = this.grid[idx];
+          if (cell === CELL.WALL) break;
+          if (cell === CELL.BLOCK) {
+            burning.add(idx);
+            this.flames.set(idx, { t: FLAME_TICKS, owner: b.owner });
+            break;
+          }
+          const other = this.bombs.get(idx);
+          if (other) queue.push(other);
+          this.flameAt(idx, b.owner);
+        }
+      }
+    }
+    for (const idx of burning) {
+      this.grid[idx] = CELL.EMPTY;
+      const cx = idx % COLS;
+      const cy = (idx - cx) / COLS;
+      this.events.push(['brk', cx, cy]);
+      if (this.rng() < ITEM_CHANCE) {
+        this.items.set(idx, { id: ++this.nextId, idx, cx, cy, type: this.rollItem(), protect: FLAME_TICKS + 2 });
+      }
+    }
+    if (burning.size) this.gridDirty = true;
+  }
+
+  flameAt(idx, owner) {
+    this.flames.set(idx, { t: FLAME_TICKS, owner });
+    const it = this.items.get(idx);
+    if (it && it.protect <= 0) this.items.delete(idx);
+  }
+
+  rollItem() {
+    let r = this.rng() * ITEM_TOTAL;
+    for (const [type, w] of ITEM_WEIGHTS) {
+      r -= w;
+      if (r < 0) return type;
+    }
+    return ITEM.COUNT;
+  }
+
+  applyItem(p, type) {
+    if (type === ITEM.COUNT) p.bombs = Math.min(MAX.bombs, p.bombs + 1);
+    else if (type === ITEM.RANGE) p.range = Math.min(MAX.range, p.range + 1);
+    else if (type === ITEM.SPEED) p.spd = Math.min(MAX.spd, p.spd + 1);
+    else if (type === ITEM.SODA) p.soda = Math.min(MAX.soda, p.soda + 1);
+    else if (type === ITEM.MAX) p.range = MAX.range;
+  }
+
+  flameHit(p) {
+    const x0 = Math.floor(p.x / U);
+    const y0 = Math.floor(p.y / U);
+    for (let cy = y0; cy <= y0 + 1; cy++) {
+      for (let cx = x0; cx <= x0 + 1; cx++) {
+        if (!inBounds(cx, cy)) continue;
+        const f = this.flames.get(idxOf(cx, cy));
+        if (f && Math.abs(p.x - cx * U) < HIT && Math.abs(p.y - cy * U) < HIT) return f;
+      }
+    }
+    return null;
+  }
+
+  free(p, by) {
+    p.state = ALIVE;
+    p.t = 0;
+    p.inv = INVULN_TICKS;
+    this.events.push(['free', p.id, by]);
+  }
+
+  eliminate(p, by) {
+    p.state = OUT;
+    p.t = 0;
+    const killer = this.players.get(by);
+    if (killer && killer !== p && !(this.mode === 'team' && killer.team === p.team)) killer.kills++;
+    this.events.push(['out', p.id, by || 0]);
+  }
+
+  shrink() {
+    const since = this.tick - ROUND_TICKS;
+    if (since === 0) this.events.push(['sd']);
+    if (since % SHRINK_EVERY !== 0) return;
+    while (this.shrinkAt < this.spiral.length && this.grid[this.spiral[this.shrinkAt]] === CELL.WALL) this.shrinkAt++;
+    if (this.shrinkAt >= this.spiral.length) return;
+    const idx = this.spiral[this.shrinkAt++];
+    const cx = idx % COLS;
+    const cy = (idx - cx) / COLS;
+    this.grid[idx] = CELL.WALL;
+    this.gridDirty = true;
+    const b = this.bombs.get(idx);
+    if (b) {
+      this.bombs.delete(idx);
+      const owner = this.players.get(b.owner);
+      if (owner) owner.active = Math.max(0, owner.active - 1);
+    }
+    this.items.delete(idx);
+    this.flames.delete(idx);
+    this.events.push(['drop', cx, cy]);
+    for (const p of this.players.values()) {
+      if (p.state === OUT) continue;
+      if (Math.abs(p.x - cx * U) < HIT && Math.abs(p.y - cy * U) < HIT) this.eliminate(p, 0);
+    }
+  }
+
+  checkWin() {
+    if (this.over) return;
+    const left = [...this.players.values()].filter((p) => p.state !== OUT);
+    if (this.players.size === 1) {
+      // 혼자 하는 연습 판: 탈락할 때까지 계속한다
+      if (left.length) return;
+      this.result = { type: 'draw' };
+    } else if (this.mode === 'team') {
+      const teams = new Set(left.map((p) => p.team));
+      if (teams.size > 1) return;
+      this.result = teams.size === 1 ? { type: 'team', team: [...teams][0] } : { type: 'draw' };
+    } else {
+      if (left.length > 1) return;
+      this.result = left.length === 1 ? { type: 'player', id: left[0].id } : { type: 'draw' };
+    }
+    this.over = true;
+  }
+
+  winners() {
+    if (!this.result) return [];
+    if (this.result.type === 'player') return [this.result.id];
+    if (this.result.type === 'team') {
+      return [...this.players.values()].filter((p) => p.team === this.result.team).map((p) => p.id);
+    }
+    return [];
+  }
+
+  snapshot(full = false) {
+    const msg = {
+      t: 's',
+      k: this.tick,
+      left: ROUND_TICKS - this.tick,
+      p: [...this.players.values()].map((p) => [
+        p.id, p.x, p.y, p.dir, p.state, p.state === STUCK ? p.t : p.inv,
+        p.bombs, p.range, p.spd, p.soda, p.ack, this.tick - p.lastMove < 5 ? 1 : 0, p.kills,
+      ]),
+      b: [...this.bombs.values()].map((b) => [b.id, b.cx, b.cy, b.t, b.owner, [...b.pass]]),
+      f: [...this.flames.keys()],
+      i: [...this.items.values()].map((it) => [it.id, it.cx, it.cy, it.type]),
+      e: this.events,
+    };
+    if (this.gridDirty || full) msg.g = this.gridString();
+    if (!full) {
+      this.events = [];
+      this.gridDirty = false;
+    }
+    return msg;
+  }
+}
