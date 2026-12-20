@@ -207,6 +207,28 @@ function buildTeamButtons() {
   });
 }
 buildMapButtons();
+
+// 홈: 실제 캐릭터와 맵을 미리 보여 준다
+function buildHomePreview() {
+  const lineup = $('lineup');
+  CHARS.forEach((c, i) => {
+    const cv = el('canvas');
+    cv.dataset.size = '44';
+    cv.title = c.name;
+    lineup.append(cv);
+    paintAvatar(cv, i);
+  });
+  const maps = $('home-maps');
+  for (const def of MAPS) {
+    const fig = el('figure');
+    const cv = el('canvas');
+    cv.dataset.w = '72';
+    fig.append(cv, el('figcaption', null, def.name));
+    maps.append(fig);
+    paintMapPreview(cv, buildMap(def.id).grid, def.theme);
+  }
+}
+buildHomePreview();
 buildCharButtons();
 buildTeamButtons();
 
@@ -334,12 +356,7 @@ function renderLobby() {
     const cv = el('canvas');
     cv.dataset.size = '76';
     s.append(badges, cv, el('div', 'nm', p.name), el('div', 'sub', `${CHARS[p.char].name} · ${p.wins}승`));
-    if (team) {
-      const bar = el('div', 'team-bar');
-      bar.style.background = TEAMS[p.team].color;
-      s.append(bar);
-      s.style.borderColor = TEAMS[p.team].color;
-    }
+    if (team) s.style.borderColor = TEAMS[p.team].color;
     slots.append(s);
     paintAvatar(cv, p.char, team ? TEAMS[p.team].color : null);
   }
@@ -409,12 +426,17 @@ function buildRoster(game) {
   const list = [...game.players.values()].sort((a, b) => a.team - b.team || a.id - b.id);
   for (const p of list) {
     const card = el('div', 'pcard' + (p.id === game.myId ? ' me' : ''));
-    card.style.borderLeftColor = game.mode === 'team' ? TEAMS[p.team].color : CHARS[p.char].shade;
     const cv = el('canvas');
     cv.dataset.size = '38';
     const info = el('div', 'info');
     const st = el('div', 'st', '');
-    info.append(el('div', 'nm', p.name), st);
+    const nm = el('div', 'nm', p.name);
+    if (game.mode === 'team') {
+      const tag = el('span', 'team', TEAMS[p.team].name.replace('팀', ''));
+      tag.style.background = TEAMS[p.team].color;
+      nm.append(tag);
+    }
+    info.append(nm, st);
     card.append(cv, info);
     box.append(card);
     paintAvatar(cv, p.char);
@@ -502,7 +524,7 @@ function onEvent(e) {
       const p = game.players.get(e[1]);
       const by = game.players.get(e[2]);
       if (p) renderer.floatText(p.x / U, p.y / U, e[2] === e[1] ? '탈출!' : '구출!', '#36b37e', true);
-      if (by && e[2] !== e[1]) feed(`${by.name} 님이 ${p ? p.name : '?'} 님을 구출!`, '#36b37e');
+      if (by && e[2] !== e[1]) feed([by.name, nameColor(game, by)], ' 님이 ', [p ? p.name : '?', p && nameColor(game, p)], ' 님을 구출!');
       break;
     }
     case 'out':
@@ -519,21 +541,33 @@ function onEvent(e) {
 
 // 처치 알림: 오른쪽 위 기록 + 내가 잡았을 때 크게, 연속 처치는 더 크게
 const streak = { n: 0, at: 0 };
-function feed(text, color) {
+/** parts: 문자열 또는 [이름, 색] 묶음 */
+function feed(...parts) {
   const box = $('feed');
-  const line = el('div', 'feed-line', text);
-  line.style.borderLeftColor = color;
+  const line = el('div', 'feed-line');
+  for (const part of parts) {
+    if (typeof part === 'string') {
+      line.append(document.createTextNode(part));
+    } else {
+      const b = el('b', null, part[0]);
+      if (part[1]) b.style.color = part[1];
+      line.append(b);
+    }
+  }
   box.prepend(line);
   while (box.children.length > 4) box.lastChild.remove();
   setTimeout(() => line.classList.add('fade'), 3500);
   setTimeout(() => line.remove(), 4200);
 }
+function nameColor(game, p) {
+  return game.mode === 'team' ? TEAMS[p.team].color : null;
+}
 function onOut(game, id, by) {
   const p = game.players.get(id);
   const killer = game.players.get(by);
   if (!p) return;
-  if (killer && by !== id) feed(`${killer.name} 님이 ${p.name} 님을 터뜨렸어요!`, game.mode === 'team' ? TEAMS[killer.team].color : CHARS[killer.char].shade);
-  else feed(`${p.name} 님 탈락`, '#8a9ab5');
+  if (killer && by !== id) feed([killer.name, nameColor(game, killer)], ' 님이 ', [p.name, nameColor(game, p)], ' 님을 터뜨렸어요!');
+  else feed([p.name, nameColor(game, p)], ' 님 탈락');
   if (by === game.myId && id !== game.myId) {
     const now = performance.now();
     streak.n = now - streak.at < 5000 ? streak.n + 1 : 1;

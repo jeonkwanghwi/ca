@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개인정보 안내 · 말랑팡</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="doc">
+<main class="doc-wrap">
+  <a href="/">← 말랑팡으로 돌아가기</a>
+  <h1>개인정보 안내</h1>
+  <p class="meta">말랑팡은 친구들끼리 즐기려고 만든 비상업 게임입니다. 회원가입이 없고, 아래에 적은 것 외에는 정보를 받거나 저장하지 않습니다.</p>
+
+  <h2>게임 중에 서버가 다루는 정보</h2>
+  <table>
+    <tr><th>항목</th><th>쓰는 곳</th><th>보관</th></tr>
+    <tr><td>닉네임 (최대 10자)</td><td>방 참가자 목록, 게임 화면, 채팅</td><td>서버 메모리에만 있고, 방을 나가면 지워집니다</td></tr>
+    <tr><td>채팅 메시지 (최대 60자)</td><td>같은 방 사람들에게 바로 전달</td><td>서버에 저장하지 않습니다</td></tr>
+    <tr><td>캐릭터·팀 선택, 승리 횟수</td><td>대기실 표시</td><td>방이 없어지면 함께 지워집니다</td></tr>
+    <tr><td>게임 조작 입력</td><td>판정 계산</td><td>저장하지 않습니다</td></tr>
+  </table>
+  <p>서버는 오류가 났을 때 원인을 찾기 위한 오류 내용만 화면(콘솔)에 출력하며, 닉네임이나 채팅을 파일로 남기지 않습니다.</p>
+
+  <h2>내 브라우저에 저장되는 것</h2>
+  <ul>
+    <li><code>mp_name</code>: 마지막으로 쓴 닉네임 (다음에 들어올 때 미리 채워 두기 위해)</li>
+    <li><code>mp_mute</code>: 소리 켜짐/꺼짐 설정</li>
+  </ul>
+  <p>둘 다 이 브라우저 안에만 있고 서버로 보내지 않습니다. 브라우저의 사이트 데이터 삭제로 지울 수 있습니다. 쿠키는 쓰지 않습니다.</p>
+
+  <h2>외부 서비스</h2>
+  <ul>
+    <li><strong>Google Fonts</strong>: 제목과 본문 글꼴을 불러오기 위해 접속 시 Google 서버에 요청이 갑니다. 이때 접속 IP 등 일반적인 요청 정보가 Google에 전달될 수 있습니다.</li>
+    <li><strong>서버를 운영하는 곳</strong>: 방장이 서버를 호스팅 서비스나 터널(예: Cloudflare Tunnel)로 열었다면, 그 서비스가 접속 기록을 남길 수 있습니다. 이는 해당 서비스의 정책을 따릅니다.</li>
+  </ul>
+
+  <h2>문의</h2>
+  <p>이 서버를 연 사람(방장 또는 운영자)에게 직접 문의해 주세요. 소스 코드는 저장소에서 확인할 수 있습니다.</p>
+</main>
+</body>
+</html>
