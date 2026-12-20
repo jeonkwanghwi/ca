@@ -93,6 +93,66 @@ export const MAPS = [
       '..o.o.o.',
     ],
   },
+  {
+    id: 'maple',
+    name: '단풍 계곡',
+    theme: 'maple',
+    // 가운데 개울이 맵을 가르고, 다리 네 곳으로만 건너간다
+    quad: [
+      'S.o.oo.#',
+      '.#o#.#o#',
+      'oo.ooo.o',
+      'o#o#o#o#',
+      'oo..s...',
+      '.#o#o#o#',
+      'o.oo.o.#',
+    ],
+  },
+  {
+    id: 'market',
+    name: '별빛 시장',
+    theme: 'market',
+    // 가판대 줄 사이 골목을 누비는 맵
+    quad: [
+      'S.oooo.o',
+      '.##o##o.',
+      'o.o.o.oo',
+      'oo##o##o',
+      '.o.s.o.o',
+      'o##o##.o',
+      'o.o.o.oo',
+    ],
+  },
+  {
+    id: 'gear',
+    name: '톱니 공장',
+    theme: 'gear',
+    // 기계 사이로 꺾인 좁은 통로
+    quad: [
+      'S.o#o.oo',
+      '.#oooo#o',
+      'oo#.#oo.',
+      '#oo.soo#',
+      'o#o#o#oo',
+      'oo.o.o.o',
+      'o#oo#o#.',
+    ],
+  },
+  {
+    id: 'whale',
+    name: '고래 등',
+    theme: 'whale',
+    // 가운데 기둥을 둘러싸고 빙글빙글 도는 맵
+    quad: [
+      'S..ooooo',
+      '.#o#oooo',
+      'oo..o#o#',
+      'o#o#s..o',
+      'oo.oo#.o',
+      'o#o#.o#.',
+      'oooo.o.#',
+    ],
+  },
 ];
 
 export const MAP_IDS = MAPS.map((m) => m.id);

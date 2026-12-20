@@ -30,6 +30,26 @@ export const THEMES = {
     wall: { top: '#5e7fb8', side: '#425f94', hi: '#8aa6d6' },
     block: { top: '#ffffff', side: '#c9def5', hi: '#ffffff', mark: '#aac6e6', style: 'bush' },
   },
+  maple: {
+    floorA: '#f4f1e6', floorB: '#ebe5d2', edge: '#d3c8a8',
+    wall: { top: '#4a86c5', side: '#2f6299', hi: '#7aaee0' },
+    block: { top: '#ff9e5e', side: '#de6f35', hi: '#ffc79c', mark: '#c25a26', style: 'bush' },
+  },
+  market: {
+    floorA: '#e8eefc', floorB: '#dbe3f7', edge: '#b4c1e3',
+    wall: { top: '#3b4a8f', side: '#28336b', hi: '#6271b8' },
+    block: { top: '#ffd76a', side: '#e6ac2f', hi: '#ffecaf', mark: '#c48a17', style: 'crate' },
+  },
+  gear: {
+    floorA: '#e3e9f1', floorB: '#d5dde8', edge: '#a9b6c8',
+    wall: { top: '#56657c', side: '#3b475b', hi: '#8392a8' },
+    block: { top: '#9fd3ff', side: '#5aa6e6', hi: '#d4ecff', mark: '#3f86c4', style: 'cube' },
+  },
+  whale: {
+    floorA: '#e2f4fb', floorB: '#d1ecf7', edge: '#9fcfe4',
+    wall: { top: '#2d5f8a', side: '#1d4466', hi: '#5c8fbb' },
+    block: { top: '#b8f0e0', side: '#6fd1b6', hi: '#e2fbf4', mark: '#4fb398', style: 'bush' },
+  },
   shell: {
     floorA: '#fff9ee', floorB: '#f6edda', edge: '#e1d1b0',
     wall: { top: '#3f8fa6', side: '#2a6a7e', hi: '#6bb6cb' },

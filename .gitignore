@@ -1,2 +1,6 @@
 node_modules
 *.log
+# 참고용 다른 게임 스크린샷 (저장소에 올리지 않음)
+맵*.jpg
+맵*.webp
+맵*.png
