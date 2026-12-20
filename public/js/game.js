@@ -1,6 +1,6 @@
 // 클라이언트 쪽 게임 상태: 서버 스냅샷 반영, 내 캐릭터 예측 이동, 다른 플레이어 보간
 import {
-  COLS, U, CELL, PSTATE, CMD_BOMB, CMD_USE, TICK_MS, ROUND_TICKS, JUMP_COOLDOWN,
+  COLS, U, CELL, PSTATE, ITEM, CMD_BOMB, CMD_SLOT_SHIFT, CMD_SLOT_MASK, TICK_MS, ROUND_TICKS, JUMP_COOLDOWN,
 } from '/shared/constants.js';
 import { stepMove, jumpTarget, cellOf, idxOf, inBounds, overlapsCell } from '/shared/sim.js';
 import { getMap } from '/shared/maps.js';
@@ -22,11 +22,11 @@ export class ClientGame {
     for (const [id, name, char, team, x, y] of start.players) {
       this.players.set(id, {
         id, name, char, team, x, y, sx: x, sy: y, dir: 2, state: ALIVE, t: 0,
-        bombs: 1, range: 1, spd: 0, soda: 0, push: 0, jump: 0, jumpCd: 0, moving: 0, kills: 0, buf: [],
+        bombs: 1, range: 1, spd: 0, push: 0, slots: [], jumpCd: 0, moving: 0, kills: 0, buf: [],
       });
     }
     this.me = this.players.get(myId) || null;
-    this.pred = this.me ? { x: this.me.x, y: this.me.y, dir: 2, state: ALIVE, spd: 0, jump: 0, jumpCd: 0 } : null;
+    this.pred = this.me ? { x: this.me.x, y: this.me.y, dir: 2, state: ALIVE, spd: 0, slots: [], jumpCd: 0 } : null;
     this.pending = [];
     this.seq = 0;
     this.bombs = new Map();
@@ -88,7 +88,9 @@ export class ClientGame {
   applyLocal(cmd, now) {
     const me = this.pred;
     if (me.jumpCd > 0) me.jumpCd--;
-    if (cmd[2] & CMD_USE && me.state === ALIVE && me.jump > 0 && me.jumpCd === 0) {
+    // 아이템 칸: 점프만 미리 보여 준다(소다는 갇힘이 풀리는 서버 판정을 기다린다)
+    const slot = (cmd[2] >> CMD_SLOT_SHIFT) & CMD_SLOT_MASK;
+    if (slot && me.slots[slot - 1] === ITEM.JUMP && me.state === ALIVE && me.jumpCd === 0) {
       const dir = cmd[1] || me.dir;
       const to = jumpTarget(me, dir, (cx, cy) => {
         const idx = idxOf(cx, cy);
@@ -99,7 +101,7 @@ export class ClientGame {
         me.x = to[0] * U;
         me.y = to[1] * U;
         me.dir = dir;
-        me.jump--;
+        me.slots.splice(slot - 1, 1);
         me.jumpCd = JUMP_COOLDOWN;
         this.lastMoveAt = now;
         this.markLeft();
@@ -144,11 +146,10 @@ export class ClientGame {
       p.bombs = e[6];
       p.range = e[7];
       p.spd = e[8];
-      p.soda = e[9];
+      p.slots = e[9];
       p.kills = e[12];
       p.push = e[13];
-      p.jump = e[14];
-      p.jumpCd = e[15];
+      p.jumpCd = e[14];
       if (p.id === this.myId) {
         this.reconcile(p, e[10], now);
       } else {
@@ -196,7 +197,7 @@ export class ClientGame {
     me.y = p.sy;
     me.state = p.state;
     me.spd = p.spd;
-    me.jump = p.jump;
+    me.slots = p.slots.slice();
     me.jumpCd = p.jumpCd;
     let i = 0;
     while (i < this.pending.length && this.pending[i][0] <= ack) i++;

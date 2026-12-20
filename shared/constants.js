@@ -17,7 +17,13 @@ export const PSTATE = { ALIVE: 0, STUCK: 1, OUT: 2 };
 export const ITEM = { COUNT: 1, RANGE: 2, SPEED: 3, SODA: 4, MAX: 5, PUSH: 6, JUMP: 7 };
 
 export const CMD_BOMB = 1;
-export const CMD_USE = 2;
+// 입력 flags: 1번 비트 = 폭탄, 2~4번 비트 = 쓸 아이템 칸 번호(1~6, 0이면 없음)
+export const CMD_SLOT_SHIFT = 1;
+export const CMD_SLOT_MASK = 7;
+export const CMD_USE = 1 << CMD_SLOT_SHIFT; // 1번 칸 쓰기
+export const slotFlag = (n) => n << CMD_SLOT_SHIFT;
+export const SLOTS = 6; // 쓰는 아이템(소다, 점프)을 담는 칸 수
+export const USABLE = new Set([ITEM.SODA, ITEM.JUMP]); // 먹으면 칸에 들어가고 숫자 키로 쓴다
 
 export const BOMB_TICKS = 168; // 2.8초 뒤 터짐
 export const FLAME_TICKS = 30; // 폭발이 남아 있는 시간 0.5초
@@ -31,7 +37,7 @@ export const COUNTDOWN_MS = 3000;
 export const RESULT_MS = 6000;
 
 export const START = { bombs: 1, range: 1, spd: 0 };
-export const MAX = { bombs: 8, range: 8, spd: 6, soda: 1, jump: 2 };
+export const MAX = { bombs: 8, range: 8, spd: 6 };
 export const BASE_SPEED = 62; // 틱당 이동량 (약 3.7칸/초)
 export const SPEED_STEP = 8;
 export const STUCK_SPEED = 12;
@@ -49,7 +55,7 @@ export const ITEM_WEIGHTS = [
   [ITEM.PUSH, 7],
   [ITEM.JUMP, 6],
 ];
-export const JUMP_COOLDOWN = 20; // 점프 뒤 다시 점프할 수 있을 때까지의 입력 수(약 0.33초). 키를 누르고 있어도 한 번만 뛰게
+export const JUMP_COOLDOWN = 20; // 점프 뒤 다시 점프할 수 있을 때까지의 입력 수(약 0.33초)
 export const SLIDE_TICKS = 4; // 밀린 폭탄이 한 칸 미끄러지는 데 걸리는 틱
 export const SPILL_MAX = 5; // 탈락하면 모은 아이템 중 이만큼까지 맵에 흩뿌린다
 

@@ -1,5 +1,5 @@
 // 화면 전환과 전체 연결
-import { TICK_MS, TICK_HZ, PSTATE, ITEM, TEAMS, MAX_PLAYERS, ROUND_TICKS, MAX, U } from '/shared/constants.js';
+import { TICK_MS, TICK_HZ, PSTATE, ITEM, TEAMS, MAX_PLAYERS, ROUND_TICKS, MAX, U, SLOTS, USABLE } from '/shared/constants.js';
 import { MAPS, buildMap, getMap } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input } from './input.js';
@@ -435,10 +435,9 @@ const STAT_ITEMS = [
   ['bombs', ITEM.COUNT, '폭탄'],
   ['range', ITEM.RANGE, '줄기'],
   ['spd', ITEM.SPEED, '속도'],
-  ['soda', ITEM.SODA, '소다'],
   ['push', ITEM.PUSH, '장갑'],
-  ['jump', ITEM.JUMP, '점프'],
 ];
+const SLOT_NAME = { [ITEM.SODA]: '탈출 소다', [ITEM.JUMP]: '점프' };
 const statEls = {};
 function buildStats() {
   const box = $('stats');
@@ -452,8 +451,40 @@ function buildStats() {
     paintItemIcon(cv, type);
     statEls[key] = { box: s, num, last: -1 };
   }
+  // 쓰는 아이템 칸 1~6: 숫자 키로 쓴다
+  const bar = el('div', 'hotbar');
+  for (let i = 0; i < SLOTS; i++) {
+    const s = el('div', 'hslot empty');
+    const cv = el('canvas');
+    cv.dataset.size = '34';
+    s.append(el('kbd', null, String(i + 1)), cv);
+    bar.append(s);
+    slotEls.push({ box: s, cv, type: -1 });
+  }
+  box.append(bar);
 }
+const slotEls = [];
 buildStats();
+
+/** 아이템 칸 그리기: 바뀐 칸만 다시 그린다 */
+function updateSlots(me) {
+  const slots = (me && me.slots) || [];
+  slotEls.forEach((s, i) => {
+    const type = slots[i] || 0;
+    if (s.type === type) return;
+    s.type = type;
+    s.box.classList.toggle('empty', !type);
+    s.box.classList.remove('bump');
+    s.box.title = type ? `${i + 1}번: ${SLOT_NAME[type]}` : `${i + 1}번: 빈칸`;
+    const ctx = s.cv.getContext('2d');
+    if (type) paintItemIcon(s.cv, type);
+    else ctx.clearRect(0, 0, s.cv.width, s.cv.height);
+    if (type) {
+      void s.box.offsetWidth; // 다시 채워질 때 효과를 처음부터
+      s.box.classList.add('bump');
+    }
+  });
+}
 
 const cards = new Map();
 function buildRoster(game) {
@@ -540,8 +571,9 @@ function onEvent(e) {
     case 'item': {
       const p = game.players.get(e[1]);
       const full = p && ((e[2] === ITEM.COUNT && p.bombs >= MAX.bombs) || (e[2] === ITEM.RANGE && p.range >= MAX.range) || (e[2] === ITEM.SPEED && p.spd >= MAX.spd));
-      const text = full ? ITEM_TEXT[e[2]].replace('+1', '최대!') : ITEM_TEXT[e[2]];
-      if (p) renderer.floatText(p.x / U, p.y / U, e[1] === game.myId ? text : text, ITEM_COLOR[e[2]], e[1] === game.myId);
+      let text = full ? ITEM_TEXT[e[2]].replace('+1', '최대!') : ITEM_TEXT[e[2]];
+      if (p && e[1] === game.myId && USABLE.has(e[2])) text = `${SLOT_NAME[e[2]]} → ${p.slots.lastIndexOf(e[2]) + 1}번`;
+      if (p) renderer.floatText(p.x / U, p.y / U, text, ITEM_COLOR[e[2]], e[1] === game.myId);
       if (e[1] === game.myId) sfx.item(e[2]);
       break;
     }
@@ -560,7 +592,9 @@ function onEvent(e) {
     case 'stuck': {
       sfx.stuck();
       const p = game.players.get(e[1]);
-      if (p) renderer.floatText(p.x / U, p.y / U, e[1] === game.myId ? '갇혔다! 도와줘!' : '갇힘!', '#2f86e0', e[1] === game.myId);
+      const soda = p && e[1] === game.myId ? p.slots.indexOf(ITEM.SODA) : -1;
+      const mine = soda >= 0 ? `갇혔다! ${soda + 1}번 = 탈출 소다` : '갇혔다! 도와줘!';
+      if (p) renderer.floatText(p.x / U, p.y / U, e[1] === game.myId ? mine : '갇힘!', '#2f86e0', e[1] === game.myId);
       break;
     }
     case 'free': {
@@ -691,6 +725,7 @@ function updateHud(game) {
     c.st.textContent = p.kills ? `${status} · 처치 ${p.kills}` : status;
   }
   const me = game.me;
+  updateSlots(game.pred ? { slots: game.pred.slots } : me);
   for (const [key] of STAT_ITEMS) {
     const s = statEls[key];
     const v = me ? (key === 'spd' ? me.spd + 1 : me[key]) : 0;
@@ -702,7 +737,7 @@ function updateHud(game) {
     }
     s.last = v;
     s.num.textContent = v;
-    s.box.classList.toggle('dim', (key === 'soda' || key === 'push' || key === 'jump') && v === 0);
+    s.box.classList.toggle('dim', key === 'push' && v === 0);
   }
 }
 

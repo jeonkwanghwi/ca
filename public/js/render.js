@@ -85,7 +85,7 @@ export const ITEM_TEXT = {
   [ITEM.SODA]: '탈출 소다!',
   [ITEM.MAX]: '줄기 최대!',
   [ITEM.PUSH]: '밀기 장갑!',
-  [ITEM.JUMP]: '점프 +1',
+  [ITEM.JUMP]: '점프',
 };
 export const ITEM_COLOR = Object.fromEntries(Object.entries(ITEM_STYLE).map(([k, v]) => [k, v.ring]));
 

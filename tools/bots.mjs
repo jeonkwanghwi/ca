@@ -3,7 +3,7 @@
 //  예) node tools/bots.mjs http://localhost:3000 1234 7
 //      node tools/bots.mjs http://localhost:3000 new 8 team 3   (봇끼리 방을 만들어 3판 진행)
 import WebSocket from 'ws';
-import { COLS, ROWS, U, CELL, DX, DY, PSTATE, CMD_BOMB, CMD_USE, TICK_MS } from '../shared/constants.js';
+import { COLS, ROWS, U, CELL, DX, DY, PSTATE, ITEM, CMD_BOMB, TICK_MS, slotFlag } from '../shared/constants.js';
 import { idxOf, inBounds, cellOf } from '../shared/sim.js';
 
 export class Bot {
@@ -65,7 +65,7 @@ export class Bot {
     const g = this.game;
     if (s.g) g.grid = Uint8Array.from(s.g, Number);
     for (const e of s.p) {
-      g.players.set(e[0], { id: e[0], x: e[1], y: e[2], state: e[4], bombs: e[6], range: e[7], soda: e[9] });
+      g.players.set(e[0], { id: e[0], x: e[1], y: e[2], state: e[4], bombs: e[6], range: e[7], slots: e[9] });
     }
     g.me = g.players.get(this.id) || null;
     g.bombs = s.b.map(([id, cx, cy, t, owner, pass]) => ({ cx, cy, t, owner, pass }));
@@ -139,7 +139,8 @@ export class Bot {
     const me = g.me;
     if (me.state === PSTATE.OUT) return;
     if (me.state === PSTATE.STUCK) {
-      if (me.soda > 0) this.send({ t: 'in', c: [[++this.seq, 0, CMD_USE]] });
+      const i = me.slots.indexOf(ITEM.SODA);
+      if (i >= 0) this.send({ t: 'in', c: [[++this.seq, 0, slotFlag(i + 1)]] });
       return;
     }
     const cx = cellOf(me.x);

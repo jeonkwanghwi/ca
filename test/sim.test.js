@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COLS, ROWS, U, CELL, DIR, PSTATE, ITEM, CMD_BOMB, CMD_USE, BOMB_TICKS, FLAME_TICKS, STUCK_TICKS,
-  STUCK_GRACE, ROUND_TICKS, BASE_SPEED, MAX,
+  STUCK_GRACE, ROUND_TICKS, BASE_SPEED, MAX, SLOTS, slotFlag,
 } from '../shared/constants.js';
 import { stepMove, idxOf, spiralOrder } from '../shared/sim.js';
 import { MAPS, buildMap } from '../shared/maps.js';
@@ -29,6 +29,7 @@ let seq = 0;
 function cmd(g, id, dir, flags = 0) {
   g.pushCommands(id, [[++seq, dir, flags]]);
 }
+const cellOfX = (p) => Math.round(p.x / U);
 function run(g, n) {
   for (let i = 0; i < n; i++) g.step();
 }
@@ -310,13 +311,13 @@ test('아이템: 주우면 능력치가 오르고, 소다로 스스로 탈출한
   assert.equal(a.range, MAX.range);
   drop(ITEM.SODA, 3, 3);
   g.step();
-  assert.equal(a.soda, 1);
+  assert.deepEqual(a.slots, [ITEM.SODA], '소다는 1번 칸에 들어감');
   a.state = STUCK;
   a.t = 100;
   cmd(g, 1, 0, CMD_USE);
   g.step();
   assert.equal(a.state, ALIVE);
-  assert.equal(a.soda, 0);
+  assert.deepEqual(a.slots, []);
 });
 
 test('서든데스: 시간이 지나면 바깥부터 벽이 떨어지고 결국 판이 끝난다', () => {
@@ -364,7 +365,7 @@ test('점프: 한 칸(벽)을 넘어 두 칸 앞 빈칸에 내려앉고, 아이�
   const a = place(g, 1, 2, 3);
   place(g, 2, 14, 12);
   g.grid[idxOf(3, 3)] = CELL.WALL;
-  a.jump = 2;
+  a.slots = [ITEM.JUMP, ITEM.JUMP];
   a.dir = DIR.RIGHT;
 
   // 키를 계속 누르고 있어도 한 번만 뛴다
@@ -374,7 +375,7 @@ test('점프: 한 칸(벽)을 넘어 두 칸 앞 빈칸에 내려앉고, 아이�
   }
   assert.equal(a.x, 4 * U);
   assert.equal(a.y, 3 * U);
-  assert.equal(a.jump, 1);
+  assert.deepEqual(a.slots, [ITEM.JUMP], '쓴 칸은 비고 뒤 칸이 앞으로');
 
   // 내려앉을 칸이 벽이면 뛰지 않는다
   g.grid[idxOf(6, 3)] = CELL.WALL;
@@ -382,23 +383,38 @@ test('점프: 한 칸(벽)을 넘어 두 칸 앞 빈칸에 내려앉고, 아이�
   cmd(g, 1, DIR.RIGHT, CMD_USE);
   g.step();
   assert.ok(a.x < 6 * U, '벽 위로는 못 내려앉음');
-  assert.equal(a.jump, 1, '실패한 점프는 아이템을 쓰지 않음');
+  assert.deepEqual(a.slots, [ITEM.JUMP], '실패한 점프는 아이템을 쓰지 않음');
 });
 
-test('점프: 갇혔을 때 Shift는 점프가 아니라 탈출 소다', () => {
+test('아이템 칸: 숫자 키로 그 칸을 쓰고, 지금 못 쓰는 아이템은 칸에 남는다', () => {
   const g = emptyGame(roster2);
   const a = place(g, 1, 2, 3);
   place(g, 2, 14, 12);
-  a.jump = 1;
-  a.soda = 1;
+  a.slots = [ITEM.JUMP, ITEM.SODA];
   a.state = STUCK;
   a.t = STUCK_TICKS;
-  cmd(g, 1, DIR.RIGHT, CMD_USE);
+  cmd(g, 1, DIR.RIGHT, slotFlag(1)); // 갇혀 있을 땐 점프 못 씀
+  g.step();
+  assert.equal(a.state, STUCK);
+  assert.deepEqual(a.slots, [ITEM.JUMP, ITEM.SODA]);
+  cmd(g, 1, 0, slotFlag(2)); // 2번 소다로 탈출
   g.step();
   assert.equal(a.state, ALIVE);
-  assert.equal(a.soda, 0);
-  assert.equal(a.jump, 1);
-  assert.ok(a.x < 4 * U);
+  assert.deepEqual(a.slots, [ITEM.JUMP]);
+  cmd(g, 1, 0, slotFlag(5)); // 빈 칸은 아무 일 없음
+  g.step();
+  assert.deepEqual(a.slots, [ITEM.JUMP]);
+
+  // 칸이 다 차면 쓰는 아이템은 줍지 않고 바닥에 남긴다 (능력치 아이템은 그대로 먹음)
+  a.slots = new Array(SLOTS).fill(ITEM.SODA);
+  const idx = idxOf(cellOfX(a), 3);
+  g.items.set(idx, { id: 999, idx, cx: idx % COLS, cy: 3, type: ITEM.JUMP, protect: 0 });
+  g.step();
+  assert.equal(a.slots.length, SLOTS);
+  assert.ok(g.items.has(idx), '점프 아이템이 바닥에 남음');
+  g.items.set(idx, { id: 1000, idx, cx: idx % COLS, cy: 3, type: ITEM.COUNT, protect: 0 });
+  g.step();
+  assert.equal(a.bombs, 2);
 });
 
 test('얼음 장벽 맵: 가운데가 막혀 있고 시작부터 양쪽에 점프 아이템이 있다', () => {
