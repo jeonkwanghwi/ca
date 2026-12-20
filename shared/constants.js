@@ -50,6 +50,8 @@ export const ITEM_WEIGHTS = [
 export const MAX_PLAYERS = 8;
 export const MIN_PLAYERS = 2;
 export const NAME_MAX = 10;
+export const CHAT_MAX = 60; // 채팅 한 줄 최대 글자 수
+export const CHAT_GAP_MS = 600; // 채팅 도배 방지 간격
 
 export const CMD_RATE = 1.25; // 틱당 처리할 수 있는 입력 수(밀린 입력을 조금씩 따라잡도록 1보다 약간 크게)
 export const CMD_BURST = 10; // 지연으로 몰려온 입력을 한꺼번에 따라잡는 한도

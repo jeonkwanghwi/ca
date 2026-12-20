@@ -135,6 +135,9 @@ function onMessage(msg) {
     case 'over':
       showResult(msg);
       break;
+    case 'chat':
+      onChat(msg);
+      break;
     case 'err':
       if (msg.fatal) goHome(msg.msg);
       else if (state.screen === 'lobby') $('lobby-msg').textContent = msg.msg;
@@ -219,7 +222,71 @@ $('start').addEventListener('click', () => {
   $('lobby-msg').textContent = '';
   net.send({ t: 'start' });
 });
+$('ready').addEventListener('click', (e) => {
+  initAudio();
+  sfx.click();
+  const me = state.room && state.room.players.find((p) => p.id === state.myId);
+  net.send({ t: 'ready', on: !(me && me.ready) });
+  e.currentTarget.blur();
+});
 $('leave').addEventListener('click', () => goHome(''));
+
+// ───────── 채팅 ─────────
+function addChatLine(box, name, text, cls) {
+  const line = el('div', 'line' + (cls ? ' ' + cls : ''));
+  if (name) line.append(el('b', null, name));
+  line.append(document.createTextNode(text));
+  box.append(line);
+  while (box.children.length > 60) box.firstChild.remove();
+  box.scrollTop = box.scrollHeight;
+}
+function onChat(msg) {
+  const room = state.room;
+  const p = room && room.players.find((q) => q.id === msg.id);
+  const name = p ? p.name : msg.name;
+  for (const id of ['lobby-log', 'play-log']) addChatLine($(id), name, msg.text);
+  if (state.game) renderer.say(msg.id, msg.text);
+  sfx.click();
+}
+function sendChat(input) {
+  const text = input.value.trim();
+  input.value = '';
+  if (text && net) net.send({ t: 'chat', text });
+}
+$('lobby-chat').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) sendChat(e.currentTarget);
+});
+const playChat = $('play-chat');
+function closePlayChat() {
+  playChat.classList.add('hidden');
+  playChat.blur();
+}
+playChat.addEventListener('keydown', (e) => {
+  if (e.isComposing) return;
+  if (e.key === 'Enter') {
+    sendChat(playChat);
+    closePlayChat();
+  } else if (e.key === 'Escape') {
+    playChat.value = '';
+    closePlayChat();
+  }
+  e.stopPropagation();
+});
+playChat.addEventListener('blur', () => playChat.classList.add('hidden'));
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  const tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (state.screen === 'play') {
+    input.reset(); // 채팅하는 동안 캐릭터가 계속 걸어가지 않도록
+    playChat.classList.remove('hidden');
+    playChat.focus();
+    e.preventDefault();
+  } else if (state.screen === 'lobby') {
+    $('lobby-chat').focus();
+    e.preventDefault();
+  }
+});
 $('copy').addEventListener('click', async () => {
   const link = `${location.origin}/?room=${state.room.code}`;
   try {
@@ -247,10 +314,11 @@ function renderLobby() {
       slots.append(el('div', 'slot empty', '빈 자리'));
       continue;
     }
-    const s = el('div', 'slot' + (p.id === state.myId ? ' me' : ''));
+    const s = el('div', 'slot' + (p.id === state.myId ? ' me' : '') + (p.id !== room.host && p.ready ? ' ready' : ''));
     const badges = el('div', 'badges');
     if (p.id === room.host) badges.append(el('span', 'badge host', '방장'));
     if (p.id === state.myId) badges.append(el('span', 'badge', '나'));
+    if (p.id !== room.host && p.ready) badges.append(el('span', 'badge ready', '준비'));
     const cv = el('canvas');
     cv.dataset.size = '76';
     s.append(badges, cv, el('div', 'nm', p.name), el('div', 'sub', `${CHARS[p.char].name} · ${p.wins}승`));
@@ -283,11 +351,18 @@ function renderLobby() {
   $('host-note').textContent = isHost ? '' : '(방장만 변경)';
   const start = $('start');
   start.classList.toggle('hidden', !isHost);
-  start.disabled = room.players.length < room.min;
+  const notReady = room.players.filter((p) => p.id !== room.host && !p.ready).length;
+  start.disabled = room.players.length < room.min || notReady > 0;
+  const ready = $('ready');
+  ready.classList.toggle('hidden', isHost);
+  ready.textContent = me && me.ready ? '준비 취소' : '준비';
+  ready.classList.toggle('on', !!(me && me.ready));
   const host = room.players.find((p) => p.id === room.host);
-  if (!isHost) $('lobby-msg').textContent = `${host ? host.name : '방장'} 님이 시작하기를 기다리는 중…`;
-  else if (room.players.length < room.min) $('lobby-msg').textContent = `${room.min}명 이상 모이면 시작할 수 있어요. 초대 링크를 보내 보세요.`;
-  else if ($('lobby-msg').textContent.includes('기다리는') || $('lobby-msg').textContent.includes('모이면')) $('lobby-msg').textContent = '';
+  const msgEl = $('lobby-msg');
+  if (!isHost) msgEl.textContent = me && me.ready ? `준비 완료! ${host ? host.name : '방장'} 님이 시작하기를 기다리는 중…` : '준비 버튼을 눌러 주세요.';
+  else if (room.players.length < room.min) msgEl.textContent = `${room.min}명 이상 모이면 시작할 수 있어요. 초대 링크를 보내 보세요.`;
+  else if (notReady > 0) msgEl.textContent = `${notReady}명이 아직 준비하지 않았어요.`;
+  else msgEl.textContent = '모두 준비 완료! 시작하세요.';
 }
 
 // ───────── 게임 ─────────
@@ -425,6 +500,17 @@ function showResult(msg) {
   const h = el('h3', null, title);
   if (msg.result.type === 'team') h.style.color = TEAMS[msg.result.team].color;
   banner.append(h, el('p', null, game.me ? (won ? '이겼어요! 곧 대기실로 돌아갑니다.' : '곧 대기실로 돌아갑니다.') : '곧 대기실로 돌아갑니다.'));
+  const kills = new Map(msg.kills);
+  const rows = [...game.players.values()].sort((a, b) =>
+    msg.winners.includes(b.id) - msg.winners.includes(a.id) || (kills.get(b.id) || 0) - (kills.get(a.id) || 0));
+  const table = el('table', 'result-table');
+  rows.forEach((p, i) => {
+    const tr = el('tr', msg.winners.includes(p.id) ? 'win' : '');
+    tr.append(el('td', 'num', `${i + 1}`), el('td', null, p.name + (p.id === state.myId ? ' (나)' : '')),
+      el('td', null, msg.winners.includes(p.id) ? '승리' : ''), el('td', 'num', `처치 ${kills.get(p.id) || 0}`));
+    table.append(tr);
+  });
+  banner.append(table);
   overlay.replaceChildren(banner);
   overlay.classList.remove('hidden');
   if (won) sfx.win();

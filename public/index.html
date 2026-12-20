@@ -39,7 +39,11 @@
     <div class="panel players-panel">
       <h2>참가자 <span id="count"></span></h2>
       <div id="slots" class="slots"></div>
-      <p class="help">이동 <kbd>←↑↓→</kbd> 또는 <kbd>WASD</kbd> · 젤리 폭탄 <kbd>Space</kbd> · 탈출 소다 <kbd>Shift</kbd></p>
+      <p class="help">이동 <kbd>←↑↓→</kbd> 또는 <kbd>WASD</kbd> · 젤리 폭탄 <kbd>Space</kbd> · 탈출 소다 <kbd>Shift</kbd> · 채팅 <kbd>Enter</kbd></p>
+      <div class="chat-box">
+        <div id="lobby-log" class="chat-log"></div>
+        <input id="lobby-chat" class="chat-input" maxlength="60" placeholder="메시지를 입력하고 Enter" autocomplete="off">
+      </div>
     </div>
     <div class="panel side-panel">
       <h2>내 캐릭터</h2>
@@ -56,6 +60,7 @@
       <h2>맵</h2>
       <div id="maps" class="maps"></div>
       <button id="start" class="btn primary big">게임 시작</button>
+      <button id="ready" class="btn primary big hidden">준비</button>
       <p id="lobby-msg" class="msg"></p>
     </div>
   </div>
@@ -73,10 +78,14 @@
     <button id="mute-play" class="btn ghost mute"></button>
   </header>
   <div class="stage">
-    <aside id="roster" class="roster"></aside>
+    <aside class="side">
+      <div id="roster" class="roster"></div>
+      <div id="play-log" class="chat-log mini"></div>
+    </aside>
     <div class="board-wrap">
       <canvas id="board"></canvas>
       <div id="overlay" class="overlay hidden"></div>
+      <input id="play-chat" class="chat-input floating hidden" maxlength="60" placeholder="메시지 입력 후 Enter (Esc 취소)" autocomplete="off">
     </div>
   </div>
   <footer id="stats" class="stats"></footer>

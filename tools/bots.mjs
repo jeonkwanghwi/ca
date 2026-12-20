@@ -42,7 +42,11 @@ export class Bot {
       this.code = msg.code;
     } else if (msg.t === 'room') {
       this.room = msg;
-      if (msg.phase === 'lobby') this.game = null;
+      if (msg.phase === 'lobby') {
+        this.game = null;
+        const me = msg.players.find((p) => p.id === this.id);
+        if (me && !me.ready && msg.host !== this.id) this.send({ t: 'ready', on: true });
+      }
       if (this.onRoom) this.onRoom(msg, this);
     } else if (msg.t === 'start') {
       this.game = { grid: Uint8Array.from(msg.grid, Number), players: new Map(), bombs: [], flames: new Set(), me: null };

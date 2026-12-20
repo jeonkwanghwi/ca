@@ -48,6 +48,51 @@ export const MAPS = [
       'o.#o..o.',
     ],
   },
+  {
+    id: 'ice',
+    name: '얼음 호수',
+    theme: 'ice',
+    // 가운데가 넓게 비어 있어 금방 맞붙는다
+    quad: [
+      'S.oooo.o',
+      '.#o#o#oo',
+      'oo.ooo.o',
+      'o#o#.#o#',
+      'oo..s..o',
+      'o#o#..#.',
+      '.oo.o...',
+    ],
+  },
+  {
+    id: 'cloud',
+    name: '구름 다리',
+    theme: 'cloud',
+    // 가로로 긴 다리 사이를 오가는 맵
+    quad: [
+      'S.o.o.o.',
+      '.######o',
+      'o.o.o.oo',
+      'o#o###o#',
+      'oo.s..oo',
+      '#o#o#o#.',
+      'o.o.o.o.',
+    ],
+  },
+  {
+    id: 'shell',
+    name: '조개 광장',
+    theme: 'shell',
+    // 기둥이 촘촘하고 블록이 적은 빠른 맵
+    quad: [
+      'S..o.o..',
+      '.#.#o#.#',
+      '.oo.o.oo',
+      'o#.#.#o#',
+      '.o.os.o.',
+      'o#o#.#.#',
+      '..o.o.o.',
+    ],
+  },
 ];
 
 export const MAP_IDS = MAPS.map((m) => m.id);

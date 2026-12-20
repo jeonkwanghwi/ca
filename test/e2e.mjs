@@ -61,6 +61,9 @@ try {
   await a.waitForFunction(() => window.__mp.state.room.players[1].char === 5 && window.__mp.state.room.map === 'sugar');
   if (shots) await a.screenshot({ path: path.join(shots, 'lobby.png') });
 
+  assert.equal(await a.isDisabled('#start'), true, '준비 전에는 시작할 수 없음');
+  await b.click('#ready');
+  await a.waitForFunction(() => window.__mp.state.room.players[1].ready === true);
   await a.click('#start');
   await a.waitForSelector('#play:not(.hidden)');
   await b.waitForSelector('#play:not(.hidden)');

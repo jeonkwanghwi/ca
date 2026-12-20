@@ -6,7 +6,7 @@ const { STUCK, OUT } = PSTATE;
 
 export const THEMES = {
   sugar: {
-    floorA: '#fff7ec', floorB: '#fdecd9', edge: '#e9cfb4',
+    floorA: '#f3f8ff', floorB: '#e6f0fc', edge: '#c3d6ee',
     wall: { top: '#9a6a52', side: '#6f4534', hi: '#b98a72' },
     block: { top: '#ffffff', side: '#cfdcee', hi: '#eef5ff', mark: '#b9cbe4', style: 'cube' },
   },
@@ -16,9 +16,24 @@ export const THEMES = {
     block: { top: '#84d79f', side: '#4dab70', hi: '#aeeac1', mark: '#3f9a61', style: 'bush' },
   },
   dusk: {
-    floorA: '#f6e3ea', floorB: '#efd3df', edge: '#d8b3c4',
+    floorA: '#e9ecfb', floorB: '#dde2f6', edge: '#b9c1e2',
     wall: { top: '#66639a', side: '#47447a', hi: '#8785bb' },
     block: { top: '#ffb983', side: '#e38a4c', hi: '#ffd6b0', mark: '#c97034', style: 'crate' },
+  },
+  ice: {
+    floorA: '#eaf7ff', floorB: '#d9effc', edge: '#a9d3ef',
+    wall: { top: '#3d6fa8', side: '#264f80', hi: '#6b97c9' },
+    block: { top: '#ffffff', side: '#9fd6f5', hi: '#e8f8ff', mark: '#7fc0e6', style: 'cube' },
+  },
+  cloud: {
+    floorA: '#dff1ff', floorB: '#cfe8fd', edge: '#9ecbf0',
+    wall: { top: '#5e7fb8', side: '#425f94', hi: '#8aa6d6' },
+    block: { top: '#ffffff', side: '#c9def5', hi: '#ffffff', mark: '#aac6e6', style: 'bush' },
+  },
+  shell: {
+    floorA: '#fff9ee', floorB: '#f6edda', edge: '#e1d1b0',
+    wall: { top: '#3f8fa6', side: '#2a6a7e', hi: '#6bb6cb' },
+    block: { top: '#ffb7a8', side: '#ec8a7a', hi: '#ffd9cf', mark: '#d26e60', style: 'crate' },
   },
 };
 
@@ -209,6 +224,11 @@ export class Renderer {
     this.layerKey = '';
     this.fx = [];
     this.shake = 0;
+    this.bubbles = new Map(); // 플레이어 id → {text, until}
+  }
+
+  say(id, text) {
+    this.bubbles.set(id, { text, until: performance.now() + 3500 });
   }
 
   resize() {
@@ -327,6 +347,7 @@ export class Renderer {
     // 플레이어 (아래쪽이 위에 겹치도록)
     const list = [...game.players.values()].filter((p) => p.state !== OUT).sort((a, b) => a.y - b.y);
     for (const p of list) this.drawPlayer(game, p, t);
+    this.drawBubbles(game);
     for (const p of list) this.drawTag(game, p);
 
     // 파편, 고리
@@ -445,6 +466,40 @@ export class Renderer {
         }
         ctx.stroke();
       }
+    }
+  }
+
+  drawBubbles(game) {
+    const { ctx, ts } = this;
+    const now = performance.now();
+    ctx.font = `700 ${Math.max(11, Math.round(ts * 0.3))}px "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const [id, b] of this.bubbles) {
+      const p = game.players.get(id);
+      if (!p || now > b.until) {
+        this.bubbles.delete(id);
+        continue;
+      }
+      const text = b.text.length > 18 ? b.text.slice(0, 17) + '…' : b.text;
+      const x = (p.x / U + 0.5) * ts;
+      const y = (p.y / U + 0.5) * ts - ts * 1.25;
+      const w = ctx.measureText(text).width + ts * 0.4;
+      const h = ts * 0.5;
+      ctx.globalAlpha = Math.min(1, (b.until - now) / 300);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#1f3358';
+      ctx.lineWidth = Math.max(1.5, ts * 0.04);
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+      ctx.moveTo(x - ts * 0.08, y + h / 2);
+      ctx.lineTo(x, y + h / 2 + ts * 0.12);
+      ctx.lineTo(x + ts * 0.08, y + h / 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1f3358';
+      ctx.fillText(text, x, y + 1);
+      ctx.globalAlpha = 1;
     }
   }
 

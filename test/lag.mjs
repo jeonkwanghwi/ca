@@ -36,6 +36,8 @@ try {
   await a.waitForFunction(() => window.__mp.state.room.players.length === 2);
   await a.click('#maps button[data-map="dusk"]');
   await a.waitForFunction(() => window.__mp.state.room.map === 'dusk');
+  await pages[1].click('#ready');
+  await a.waitForFunction(() => window.__mp.state.room.players.every((p, i) => i === 0 || p.ready));
   await a.click('#start');
   await a.waitForFunction(() => window.__mp.state.room.phase === 'play', null, { timeout: 9000 });
   await sleep(500);
