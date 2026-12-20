@@ -147,29 +147,53 @@ function onMessage(msg) {
 }
 
 // ───────── 대기실 ─────────
-const mapPreviews = new Map();
+// 맵 목록은 이름만, 고른(또는 마우스를 올린) 맵은 오른쪽에 크게 보여 준다
+let mapViewShown = '';
+function showMapView(id) {
+  if (id === mapViewShown) return;
+  mapViewShown = id;
+  const cv = $('map-view');
+  if (id === 'random') {
+    const ctx = cv.getContext('2d');
+    paintMapPreview(cv, new Uint8Array(buildMap(MAPS[0].id).grid.length), MAPS[0].theme);
+    ctx.fillStyle = 'rgba(10, 23, 48, 0.82)';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#8ea6c9';
+    ctx.font = `400 ${Math.round(cv.height * 0.45)}px "Black Han Sans", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', cv.width / 2, cv.height / 2);
+    $('map-view-name').textContent = '랜덤';
+    $('map-view-desc').textContent = `${MAPS.length}개 맵 중 하나가 무작위로 골라져요`;
+    return;
+  }
+  const m = buildMap(id);
+  paintMapPreview(cv, m.grid, m.theme, m.spawns);
+  $('map-view-name').textContent = m.name;
+  $('map-view-desc').textContent = m.desc || '';
+}
 function buildMapButtons() {
   const box = $('maps');
-  for (const def of MAPS) {
-    const b = el('button');
+  for (const def of [...MAPS, { id: 'random', name: '랜덤' }]) {
+    const b = el('button', null, def.name);
     b.dataset.map = def.id;
-    const c = el('canvas');
-    c.dataset.w = '60';
-    b.append(c, el('div', null, def.name));
     box.append(b);
-    mapPreviews.set(def.id, c);
   }
-  const r = el('button');
-  r.dataset.map = 'random';
-  r.append(el('div', 'rand', '?'), el('div', null, '랜덤'));
-  box.append(r);
-  for (const def of MAPS) paintMapPreview(mapPreviews.get(def.id), buildMap(def.id).grid, def.theme);
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b && !b.disabled) {
       sfx.click();
+      showMapView(b.dataset.map);
       net.send({ t: 'cfg', map: b.dataset.map });
     }
+  });
+  box.addEventListener('mouseover', (e) => {
+    const b = e.target.closest('button');
+    if (b && !b.disabled) showMapView(b.dataset.map);
+  });
+  box.addEventListener('mouseleave', () => {
+    if (state.room) showMapView(state.room.map);
   });
 }
 function buildCharButtons() {
@@ -377,6 +401,7 @@ function renderLobby() {
     b.classList.toggle('on', b.dataset.map === room.map);
     b.disabled = !isHost;
   }
+  if (!$('maps').matches(':hover') || !isHost) showMapView(room.map);
   $('host-note').textContent = isHost ? '' : '(방장만 변경)';
   const start = $('start');
   start.classList.toggle('hidden', !isHost);

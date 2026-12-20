@@ -67,7 +67,16 @@
         <button data-mode="team">팀전</button>
       </div>
       <h2>맵</h2>
-      <div id="maps" class="maps"></div>
+      <div class="map-pick">
+        <div id="maps" class="maps"></div>
+        <figure class="map-view">
+          <canvas id="map-view" data-w="168"></canvas>
+          <figcaption>
+            <b id="map-view-name"></b>
+            <span id="map-view-desc"></span>
+          </figcaption>
+        </figure>
+      </div>
       <button id="start" class="btn primary big">게임 시작</button>
       <button id="ready" class="btn primary big hidden">준비</button>
       <p id="lobby-msg" class="msg"></p>

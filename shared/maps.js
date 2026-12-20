@@ -10,6 +10,7 @@ export const MAPS = [
     id: 'sugar',
     name: '설탕 공방',
     theme: 'sugar',
+    desc: '블록이 촘촘해서 아이템을 모으며 천천히 키워 가는 기본 맵',
     quad: [
       'S.ooo#oo',
       '.#o#ooo#',
@@ -24,6 +25,7 @@ export const MAPS = [
     id: 'mint',
     name: '민트 숲',
     theme: 'mint',
+    desc: '벽이 길게 이어져 길목 싸움이 많은 숲',
     quad: [
       'S.o#ooo.',
       '.oo#o#o#',
@@ -38,6 +40,7 @@ export const MAPS = [
     id: 'dusk',
     name: '노을 옥상',
     theme: 'dusk',
+    desc: '빈칸이 많아 처음부터 빠르게 부딪히는 옥상',
     quad: [
       'S..oo.o.',
       '.#.o#.o#',
@@ -52,7 +55,7 @@ export const MAPS = [
     id: 'ice',
     name: '얼음 호수',
     theme: 'ice',
-    // 가운데가 넓게 비어 있어 금방 맞붙는다
+    desc: '가운데가 넓게 비어 있어 금방 맞붙는다',
     quad: [
       'S.oooo.o',
       '.#o#o#oo',
@@ -67,7 +70,7 @@ export const MAPS = [
     id: 'cloud',
     name: '구름 다리',
     theme: 'cloud',
-    // 가로로 긴 다리 사이를 오가는 맵
+    desc: '가로로 긴 다리 사이를 오가는 맵',
     quad: [
       'S.o.o.o.',
       '.######o',
@@ -82,7 +85,7 @@ export const MAPS = [
     id: 'shell',
     name: '조개 광장',
     theme: 'shell',
-    // 기둥이 촘촘하고 블록이 적은 빠른 맵
+    desc: '기둥이 촘촘하고 블록이 적은 빠른 맵',
     quad: [
       'S..o.o..',
       '.#.#o#.#',
@@ -97,7 +100,7 @@ export const MAPS = [
     id: 'maple',
     name: '단풍 계곡',
     theme: 'maple',
-    // 가운데 개울이 맵을 가르고, 다리 네 곳으로만 건너간다
+    desc: '가운데 개울이 맵을 가르고, 다리 네 곳으로만 건너간다',
     quad: [
       'S.o.oo.#',
       '.#o#.#o#',
@@ -112,7 +115,7 @@ export const MAPS = [
     id: 'market',
     name: '별빛 시장',
     theme: 'market',
-    // 가판대 줄 사이 골목을 누비는 맵
+    desc: '가판대 줄 사이 골목을 누비는 맵',
     quad: [
       'S.oooo.o',
       '.##o##o.',
@@ -127,7 +130,7 @@ export const MAPS = [
     id: 'gear',
     name: '톱니 공장',
     theme: 'gear',
-    // 기계 사이로 꺾인 좁은 통로
+    desc: '기계 사이로 꺾인 좁은 통로',
     quad: [
       'S.o#o.oo',
       '.#oooo#o',
@@ -142,7 +145,7 @@ export const MAPS = [
     id: 'whale',
     name: '고래 등',
     theme: 'whale',
-    // 가운데 기둥을 둘러싸고 빙글빙글 도는 맵
+    desc: '가운데 기둥을 둘러싸고 빙글빙글 도는 맵',
     quad: [
       'S..ooooo',
       '.#o#oooo',
@@ -182,5 +185,5 @@ export function buildMap(id) {
     const pick = (left, top) => list.find((s) => (s.cx < COLS / 2) === left && (s.cy < ROWS / 2) === top);
     return [pick(true, true), pick(false, false), pick(false, true), pick(true, false)].filter(Boolean);
   };
-  return { id: def.id, name: def.name, theme: def.theme, grid, spawns: [...order(outer), ...order(inner)] };
+  return { id: def.id, name: def.name, desc: def.desc, theme: def.theme, grid, spawns: [...order(outer), ...order(inner)] };
 }

@@ -295,7 +295,7 @@ export function paintItemIcon(canvas, type) {
 }
 
 /** 대기실의 맵 미리보기 */
-export function paintMapPreview(canvas, grid, themeName) {
+export function paintMapPreview(canvas, grid, themeName, spawns = null) {
   const th = THEMES[themeName];
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Number(canvas.dataset.w) || 120;
@@ -312,6 +312,18 @@ export function paintMapPreview(canvas, grid, themeName) {
       const c = grid[y * COLS + x];
       ctx.fillStyle = c === CELL.WALL ? th.wall.top : c === CELL.BLOCK ? th.block.side : (x + y) % 2 ? th.floorA : th.floorB;
       ctx.fillRect(x * cell, y * cell, cell + 0.5, cell + 0.5);
+    }
+  }
+  if (spawns) {
+    // 시작 위치: 흰 테두리 금색 점
+    for (const s of spawns) {
+      ctx.beginPath();
+      ctx.arc((s.cx + 0.5) * cell, (s.cy + 0.5) * cell, cell * 0.32, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffcf4a';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, cell * 0.12);
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
     }
   }
 }

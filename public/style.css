@@ -111,7 +111,7 @@ kbd { background: var(--sunken); color: var(--ink); border: 1px solid var(--line
 
 /* 대기실 */
 .lobby-head { display: flex; align-items: center; gap: 12px; padding: 12px 22px; border-bottom: 1px solid var(--line); background: var(--bg); }
-.lobby-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; gap: 18px; padding: 18px 22px 22px; max-width: 1200px; width: 100%; margin: 0 auto; }
+.lobby-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 400px; gap: 18px; padding: 18px 22px 22px; max-width: 1200px; width: 100%; margin: 0 auto; }
 .panel { padding: 18px 20px; overflow: auto; }
 .players-panel { display: flex; flex-direction: column; }
 .side-panel { align-self: start; max-height: 100%; }
@@ -141,10 +141,13 @@ kbd { background: var(--sunken); color: var(--ink); border: 1px solid var(--line
 .seg { display: flex; gap: 6px; }
 .seg button { flex: 1; padding: 10px 6px; font-size: 15px; }
 .seg button:disabled, .maps button:disabled { cursor: default; }
-.maps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.maps button { font-size: 11px; padding: 5px 2px 4px; white-space: nowrap; }
-.maps button canvas { display: block; margin: 0 auto 4px; border-radius: var(--r-s); }
-.maps button .rand { height: 52px; display: flex; align-items: center; justify-content: center; font-size: 26px; color: var(--line2); margin-bottom: 4px; }
+.map-pick { display: grid; grid-template-columns: 1fr 168px; gap: 10px; align-items: start; }
+.maps { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.maps button { font-size: 12px; padding: 7px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map-view { margin: 0; }
+.map-view canvas { display: block; border-radius: var(--r-m); border: 1px solid var(--line2); }
+.map-view figcaption { margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--soft); }
+.map-view figcaption b { display: block; font-family: var(--display); font-weight: 400; font-size: 17px; letter-spacing: 1px; color: var(--ink); margin-bottom: 2px; }
 
 /* 게임 화면 */
 .topbar { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--bg); }
