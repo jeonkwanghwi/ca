@@ -287,11 +287,23 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
   }
 });
+// 초대 링크의 주소: 공개 주소 > (localhost로 열었으면) 이 컴퓨터의 내부 IP > 지금 주소
+async function inviteBase() {
+  const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
+  try {
+    const info = await (await fetch('/info', { cache: 'no-store' })).json();
+    if (info.publicUrl) return info.publicUrl;
+    if (local && info.lan.length) return `${location.protocol}//${info.lan[0]}:${location.port || info.port}`;
+  } catch {
+    // 정보를 못 받으면 지금 주소를 쓴다
+  }
+  return location.origin;
+}
 $('copy').addEventListener('click', async () => {
-  const link = `${location.origin}/?room=${state.room.code}`;
+  const link = `${await inviteBase()}/?room=${state.room.code}`;
   try {
     await navigator.clipboard.writeText(link);
-    toast('초대 링크를 복사했어요. 친구에게 보내세요!');
+    toast(`초대 링크를 복사했어요: ${link}`);
   } catch {
     toast(link);
   }

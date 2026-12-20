@@ -1,5 +1,6 @@
 // HTTP(정적 파일) + WebSocket 서버. 포트 하나로 둘 다 처리한다.
 import http from 'node:http';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,8 +20,22 @@ const MIME = {
 };
 const MAX_ROOMS = 500;
 
+/** 이 컴퓨터의 내부 네트워크 IPv4 주소들 (같은 와이파이의 친구가 접속할 주소) */
+export function lanAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if ((a.family === 'IPv4' || a.family === 4) && !a.internal) out.push(a.address);
+    }
+  }
+  // 흔한 공유기 대역(192.168.x.x, 10.x.x.x)을 앞으로
+  const rank = (ip) => (ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : ip.startsWith('172.') ? 2 : 3);
+  return out.sort((a, b) => rank(a) - rank(b));
+}
+
 // lag(ms)은 개발용: 지연이 있는 환경을 흉내 내기 위해 주고받는 메시지를 늦춘다.
-export function createServer({ port = 0, minPlayers = MIN_PLAYERS, lag = 0 } = {}) {
+// publicUrl: 배포나 터널을 쓸 때 친구들이 들어올 주소 (예: https://mallangpang.example.com)
+export function createServer({ port = 0, minPlayers = MIN_PLAYERS, lag = 0, publicUrl = '' } = {}) {
   const rooms = new Map();
 
   const server = http.createServer((req, res) => {
@@ -33,6 +48,12 @@ export function createServer({ port = 0, minPlayers = MIN_PLAYERS, lag = 0 } = {
     }
     if (pathname === '/healthz') {
       res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+      return;
+    }
+    if (pathname === '/info') {
+      // 초대 링크를 만들 때 쓴다
+      const body = JSON.stringify({ publicUrl: publicUrl || null, lan: lanAddresses(), port: server.address().port });
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' }).end(body);
       return;
     }
     if (pathname === '/') pathname = '/index.html';
@@ -175,5 +196,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const port = Number(process.env.PORT) || 3000;
   const minPlayers = Number(process.env.MIN_PLAYERS) || MIN_PLAYERS;
   const lag = Number(process.env.LAG_MS) || 0;
-  createServer({ port, minPlayers, lag }).then((s) => console.log(`말랑팡 서버 실행 중: http://localhost:${s.port}`));
+  const publicUrl = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
+  createServer({ port, minPlayers, lag, publicUrl }).then((s) => {
+    console.log(`말랑팡 서버 실행 중: http://localhost:${s.port}`);
+    for (const ip of lanAddresses()) console.log(`  같은 와이파이의 친구: http://${ip}:${s.port}`);
+    if (publicUrl) console.log(`  공개 주소: ${publicUrl}`);
+  });
 }
