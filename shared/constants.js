@@ -14,7 +14,7 @@ export const DIR = { NONE: 0, UP: 1, DOWN: 2, LEFT: 3, RIGHT: 4 };
 export const DX = [0, 0, 0, -1, 1];
 export const DY = [0, -1, 1, 0, 0];
 export const PSTATE = { ALIVE: 0, STUCK: 1, OUT: 2 };
-export const ITEM = { COUNT: 1, RANGE: 2, SPEED: 3, SODA: 4, MAX: 5 };
+export const ITEM = { COUNT: 1, RANGE: 2, SPEED: 3, SODA: 4, MAX: 5, PUSH: 6 };
 
 export const CMD_BOMB = 1;
 export const CMD_USE = 2;
@@ -45,7 +45,10 @@ export const ITEM_WEIGHTS = [
   [ITEM.SPEED, 24],
   [ITEM.SODA, 11],
   [ITEM.MAX, 5],
+  [ITEM.PUSH, 7],
 ];
+export const SLIDE_TICKS = 4; // 밀린 폭탄이 한 칸 미끄러지는 데 걸리는 틱
+export const SPILL_MAX = 5; // 탈락하면 모은 아이템 중 이만큼까지 맵에 흩뿌린다
 
 export const MAX_PLAYERS = 8;
 export const MIN_PLAYERS = 2;

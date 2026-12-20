@@ -119,6 +119,7 @@ export class ClientGame {
       p.spd = e[8];
       p.soda = e[9];
       p.kills = e[12];
+      p.push = e[13];
       if (p.id === this.myId) {
         this.reconcile(p, e[10], now);
       } else {

@@ -267,6 +267,46 @@ test('서든데스: 시간이 지나면 바깥부터 벽이 떨어지고 결국 
   assert.equal(new Set(spiralOrder()).size, COLS * ROWS);
 });
 
+test('밀기 장갑: 폭탄 앞에서 밀면 막힐 때까지 미끄러지고, 장갑이 없으면 안 밀린다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 2, 3);
+  place(g, 2, 14, 12);
+  g.grid[idxOf(9, 3)] = CELL.WALL;
+  // 상대 폭탄을 오른쪽 칸에 둔다
+  const other = g.players.get(2);
+  other.x = 3 * U;
+  other.y = 3 * U;
+  g.placeBomb(other);
+  place(g, 2, 14, 12);
+  g.bombs.get(idxOf(3, 3)).pass.clear();
+
+  for (let i = 0; i < 5; i++) {
+    cmd(g, 1, DIR.RIGHT);
+    g.step();
+  }
+  assert.ok(g.bombs.has(idxOf(3, 3)), '장갑이 없으면 그대로');
+
+  a.push = 1;
+  cmd(g, 1, DIR.RIGHT);
+  g.step();
+  run(g, 40);
+  assert.ok(g.bombs.has(idxOf(8, 3)), '벽 앞까지 미끄러짐');
+  assert.equal(g.bombs.size, 1);
+});
+
+test('탈락하면 모은 아이템이 맵에 흩어진다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 0, 0);
+  place(g, 2, 14, 12);
+  a.bombs += 2;
+  a.range += 1;
+  a.push = 1;
+  g.eliminate(a, 2);
+  assert.equal(g.items.size, 4);
+  const types = [...g.items.values()].map((it) => it.type).sort();
+  assert.deepEqual(types, [ITEM.COUNT, ITEM.COUNT, ITEM.RANGE, ITEM.PUSH].sort());
+});
+
 test('혼자 하는 판: 바로 끝나지 않고 탈락해야 끝난다', () => {
   for (const mode of ['ffa', 'team']) {
     const g = emptyGame([{ id: 1, name: 'a', char: 0, team: 0 }], mode);

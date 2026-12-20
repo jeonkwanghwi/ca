@@ -70,9 +70,19 @@ export const sfx = {
     tone(150, 0.28, { type: 'sine', gain: 0.5, to: 45 });
     tone(900, 0.1, { type: 'triangle', gain: 0.12, to: 300 });
   },
-  item: () => {
-    tone(660, 0.08, { type: 'triangle', gain: 0.22 });
-    tone(990, 0.12, { type: 'triangle', gain: 0.22, delay: 0.07 });
+  item: (type = 1) => {
+    const base = 520 + type * 70; // 아이템마다 조금씩 다른 높이
+    tone(base, 0.08, { type: 'triangle', gain: 0.22 });
+    tone(base * 1.5, 0.08, { type: 'triangle', gain: 0.22, delay: 0.06 });
+    tone(base * 2, 0.14, { type: 'triangle', gain: 0.2, delay: 0.12 });
+  },
+  push: () => {
+    noise(0.12, { gain: 0.25, cutoff: 900 });
+    tone(240, 0.16, { type: 'sine', gain: 0.25, to: 420 });
+  },
+  kill: (n = 1) => {
+    const notes = [659, 784, 988, 1175, 1319].slice(0, Math.min(5, n + 2));
+    notes.forEach((f, i) => tone(f, 0.14, { type: 'square', gain: 0.12, delay: i * 0.07 }));
   },
   stuck: () => tone(520, 0.4, { type: 'sine', gain: 0.3, to: 160 }),
   free: () => {

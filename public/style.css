@@ -146,6 +146,15 @@ kbd { background: #fff; border: 1.5px solid var(--line); border-bottom-width: 3p
 .result-table td { padding: 4px 12px; text-align: left; }
 .result-table tr.win td { color: var(--accent-dark); }
 .result-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* 처치 알림 */
+.feed { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
+.feed-line { background: rgba(255, 255, 255, 0.92); border: 2px solid var(--line); border-left: 6px solid var(--accent); border-radius: 10px; padding: 4px 10px; font-size: 13px; font-weight: 800; box-shadow: 0 3px 8px rgba(31, 51, 88, 0.15); animation: slidein 0.25s ease-out; transition: opacity 0.6s; }
+.feed-line.fade { opacity: 0; }
+@keyframes slidein { from { transform: translateX(30px); opacity: 0; } }
+.announce { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); font-size: 56px; font-weight: 900; color: #fff; -webkit-text-stroke: 5px var(--accent-dark); paint-order: stroke fill; opacity: 0; pointer-events: none; white-space: nowrap; }
+.announce.dim { -webkit-text-stroke-color: #6b7a93; font-size: 40px; }
+.announce.show { animation: announce 1.6s ease-out forwards; }
+@keyframes announce { 0% { opacity: 0; transform: translateX(-50%) scale(0.3); } 15% { opacity: 1; transform: translateX(-50%) scale(1.15); } 25% { transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-20px); } }
 .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--ink); color: #fff; font-weight: 800; border-radius: 999px; padding: 10px 20px; z-index: 10; box-shadow: 0 6px 18px rgba(31, 51, 88, 0.3); }
 
 @media (max-width: 900px) {

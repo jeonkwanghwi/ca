@@ -1,10 +1,10 @@
 // 화면 전환과 전체 연결
-import { TICK_MS, TICK_HZ, PSTATE, ITEM, TEAMS, MAX_PLAYERS, ROUND_TICKS } from '/shared/constants.js';
+import { TICK_MS, TICK_HZ, PSTATE, ITEM, TEAMS, MAX_PLAYERS, ROUND_TICKS, MAX, U } from '/shared/constants.js';
 import { MAPS, buildMap, getMap } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input } from './input.js';
 import { ClientGame } from './game.js';
-import { Renderer, paintItemIcon, paintMapPreview } from './render.js';
+import { Renderer, paintItemIcon, paintMapPreview, ITEM_TEXT, ITEM_COLOR } from './render.js';
 import { CHARS, paintAvatar } from './chars.js';
 import { initAudio, sfx, isMuted, setMuted, startBgm, speedUpBgm, stopBgm } from './audio.js';
 
@@ -368,9 +368,10 @@ function renderLobby() {
 // ───────── 게임 ─────────
 const STAT_ITEMS = [
   ['bombs', ITEM.COUNT, '폭탄'],
-  ['range', ITEM.RANGE, '범위'],
+  ['range', ITEM.RANGE, '줄기'],
   ['spd', ITEM.SPEED, '속도'],
   ['soda', ITEM.SODA, '소다'],
+  ['push', ITEM.PUSH, '장갑'],
 ];
 const statEls = {};
 function buildStats() {
@@ -414,6 +415,10 @@ function startGame(msg) {
   state.game = game;
   state.acc = 0;
   renderer.fx.length = 0;
+  renderer.bubbles.clear();
+  $('feed').replaceChildren();
+  $('announce').classList.remove('show');
+  streak.n = 0;
   buildRoster(game);
   $('play-code').textContent = state.room ? state.room.code : '';
   $('play-mode').textContent = game.mode === 'team' ? '팀전' : '개인전';
@@ -461,17 +466,36 @@ function onEvent(e) {
     case 'boom':
       sfx.boom();
       break;
-    case 'item':
-      if (e[1] === game.myId) sfx.item();
+    case 'item': {
+      const p = game.players.get(e[1]);
+      const full = p && ((e[2] === ITEM.COUNT && p.bombs >= MAX.bombs) || (e[2] === ITEM.RANGE && p.range >= MAX.range) || (e[2] === ITEM.SPEED && p.spd >= MAX.spd));
+      const text = full ? ITEM_TEXT[e[2]].replace('+1', '최대!') : ITEM_TEXT[e[2]];
+      if (p) renderer.floatText(p.x / U, p.y / U, e[1] === game.myId ? text : text, ITEM_COLOR[e[2]], e[1] === game.myId);
+      if (e[1] === game.myId) sfx.item(e[2]);
       break;
-    case 'stuck':
+    }
+    case 'push':
+      sfx.push();
+      break;
+    case 'spill':
+      break;
+    case 'stuck': {
       sfx.stuck();
+      const p = game.players.get(e[1]);
+      if (p) renderer.floatText(p.x / U, p.y / U, e[1] === game.myId ? '갇혔다! 도와줘!' : '갇힘!', '#2f86e0', e[1] === game.myId);
       break;
-    case 'free':
+    }
+    case 'free': {
       sfx.free();
+      const p = game.players.get(e[1]);
+      const by = game.players.get(e[2]);
+      if (p) renderer.floatText(p.x / U, p.y / U, e[2] === e[1] ? '탈출!' : '구출!', '#36b37e', true);
+      if (by && e[2] !== e[1]) feed(`${by.name} 님이 ${p ? p.name : '?'} 님을 구출!`, '#36b37e');
       break;
+    }
     case 'out':
       sfx.out();
+      onOut(game, e[1], e[2]);
       break;
     case 'sd':
       sfx.alarm();
@@ -479,6 +503,42 @@ function onEvent(e) {
       toast('서든데스! 바깥부터 벽이 떨어집니다.');
       break;
   }
+}
+
+// 처치 알림: 오른쪽 위 기록 + 내가 잡았을 때 크게, 연속 처치는 더 크게
+const streak = { n: 0, at: 0 };
+function feed(text, color) {
+  const box = $('feed');
+  const line = el('div', 'feed-line', text);
+  line.style.borderLeftColor = color;
+  box.prepend(line);
+  while (box.children.length > 4) box.lastChild.remove();
+  setTimeout(() => line.classList.add('fade'), 3500);
+  setTimeout(() => line.remove(), 4200);
+}
+function onOut(game, id, by) {
+  const p = game.players.get(id);
+  const killer = game.players.get(by);
+  if (!p) return;
+  if (killer && by !== id) feed(`${killer.name} 님이 ${p.name} 님을 터뜨렸어요!`, game.mode === 'team' ? TEAMS[killer.team].color : CHARS[killer.char].shade);
+  else feed(`${p.name} 님 탈락`, '#8a9ab5');
+  if (by === game.myId && id !== game.myId) {
+    const now = performance.now();
+    streak.n = now - streak.at < 5000 ? streak.n + 1 : 1;
+    streak.at = now;
+    const label = ['처치!', '더블 처치!', '트리플 처치!', '쿼드라 처치!'][Math.min(3, streak.n - 1)];
+    announce(label);
+    sfx.kill(streak.n);
+  }
+  if (id === game.myId) announce('탈락… 관전 중', true);
+}
+function announce(text, dim = false) {
+  const a = $('announce');
+  a.textContent = text;
+  a.classList.toggle('dim', dim);
+  a.classList.remove('show');
+  void a.offsetWidth; // 애니메이션 다시 시작
+  a.classList.add('show');
 }
 
 function showResult(msg) {
@@ -546,7 +606,7 @@ function updateHud(game) {
     if (s.last === v) continue;
     s.last = v;
     s.num.textContent = v;
-    s.box.classList.toggle('dim', key === 'soda' && v === 0);
+    s.box.classList.toggle('dim', (key === 'soda' || key === 'push') && v === 0);
   }
 }
 
