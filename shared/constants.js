@@ -9,7 +9,8 @@ export const TICK_HZ = 60;
 export const TICK_MS = 1000 / TICK_HZ;
 export const SNAP_EVERY = 2; // 30Hz 스냅샷
 
-export const CELL = { EMPTY: 0, WALL: 1, BLOCK: 2 };
+// WATER: 물·낭떠러지. 걸어서 못 들어가지만 폭발 줄기는 그 위를 지나가고, 점프로 넘을 수 있다
+export const CELL = { EMPTY: 0, WALL: 1, BLOCK: 2, WATER: 3 };
 export const DIR = { NONE: 0, UP: 1, DOWN: 2, LEFT: 3, RIGHT: 4 };
 export const DX = [0, 0, 0, -1, 1];
 export const DY = [0, -1, 1, 0, 0];
@@ -30,6 +31,8 @@ export const FLAME_TICKS = 30; // 폭발이 남아 있는 시간 0.5초
 export const SPENT_FLAME_TICKS = 8; // 블록을 부순 칸의 잔상: 보이기만 하고 피해는 없다
 export const STUCK_TICKS = 390; // 젤리에 갇혀 있는 시간 6.5초
 export const STUCK_GRACE = 36; // 갇힌 직후 0.6초는 건드려도 반응 없음
+export const WIGGLE_NEED = 24; // 갇혔을 때 방향을 이만큼 바꿔 누르면(←→ 연타, 3초쯤) 스스로 빠져나온다
+export const WIGGLE_MORE = 12; // 한 판에서 버둥 탈출할 때마다 다음 탈출에 더 필요한 횟수
 export const INVULN_TICKS = 72; // 구출 직후 무적 1.2초
 export const ROUND_TICKS = 150 * TICK_HZ; // 2분 30초 뒤 서든데스
 export const SHRINK_EVERY = 18; // 서든데스 때 벽이 떨어지는 간격
@@ -42,7 +45,8 @@ export const BASE_SPEED = 62; // 틱당 이동량 (약 3.7칸/초)
 export const SPEED_STEP = 8;
 export const STUCK_SPEED = 12;
 
-export const HIT = 600; // 폭발 판정: 칸 중심에서 이 거리 안이면 맞음
+export const HIT = 550; // 폭발 판정: 칸 중심에서 이 거리 안이면 맞음 (몸이 절반 넘게 불길에 들어가야 맞는다)
+export const CRUSH = 600; // 서든데스 벽에 깔리는 판정
 export const TOUCH = 620; // 플레이어끼리 닿는 판정
 
 export const ITEM_CHANCE = 0.46;

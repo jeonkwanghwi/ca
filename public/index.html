@@ -28,11 +28,11 @@
     </div>
     <p id="home-msg" class="msg"></p>
   </div>
-  <div id="home-maps" class="home-maps" aria-label="맵 미리보기"></div>
   <nav class="legal">
     <a href="/terms.html">이용 안내</a>
     <a href="/privacy.html">개인정보 안내</a>
   </nav>
+  <canvas id="title-strip" class="title-strip" aria-hidden="true"></canvas>
 </section>
 
 <section id="lobby" class="screen hidden">
@@ -48,7 +48,7 @@
     <div class="panel players-panel">
       <h2>참가자 <span id="count"></span></h2>
       <div id="slots" class="slots"></div>
-      <p class="help">이동 <kbd>←↑↓→</kbd> 또는 <kbd>WASD</kbd> · 젤리 폭탄 <kbd>Space</kbd> · 아이템 <kbd>1</kbd>~<kbd>6</kbd> · 채팅 <kbd>Enter</kbd></p>
+      <p class="help">이동 <kbd>←↑↓→</kbd> 또는 <kbd>WASD</kbd> · 젤리 폭탄 <kbd>Space</kbd> · 아이템 <kbd>1</kbd>~<kbd>6</kbd> · 갇히면 <kbd>←</kbd><kbd>→</kbd> 연타로 탈출 · 채팅 <kbd>Enter</kbd></p>
       <div class="chat-box">
         <div id="lobby-log" class="chat-log"></div>
         <input id="lobby-chat" class="chat-input" maxlength="60" placeholder="메시지를 입력하고 Enter" autocomplete="off">
@@ -57,6 +57,7 @@
     <div class="panel side-panel">
       <h2>내 캐릭터</h2>
       <div id="chars" class="chars"></div>
+      <p id="char-desc" class="char-desc"></p>
       <div id="team-box">
         <h2>팀</h2>
         <div id="teams" class="seg"></div>
@@ -97,6 +98,7 @@
   </header>
   <div class="stage">
     <aside class="side">
+      <h2 class="side-title">참가자</h2>
       <div id="roster" class="roster"></div>
       <div id="play-log" class="chat-log mini"></div>
     </aside>
@@ -107,8 +109,14 @@
       <div id="announce" class="announce"></div>
       <input id="play-chat" class="chat-input floating hidden" maxlength="60" placeholder="메시지 입력 후 Enter (Esc 취소)" autocomplete="off">
     </div>
+    <aside class="side side-right">
+      <h2 class="side-title">내 능력</h2>
+      <div id="stats" class="stats"></div>
+      <h2 class="side-title">아이템 <small><kbd>1</kbd>~<kbd>6</kbd></small></h2>
+      <div id="hotbar" class="hotbar"></div>
+      <p class="side-help"><kbd>Space</kbd> 젤리 폭탄<br>갇히면 <kbd>←</kbd><kbd>→</kbd> 연타로 탈출<br><kbd>Enter</kbd> 채팅</p>
+    </aside>
   </div>
-  <footer id="stats" class="stats"></footer>
 </section>
 
 <div id="toast" class="toast hidden"></div>

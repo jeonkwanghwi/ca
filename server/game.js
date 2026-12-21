@@ -2,7 +2,7 @@
 import {
   COLS, ROWS, U, CELL, DX, DY, PSTATE, ITEM, CMD_BOMB, CMD_SLOT_SHIFT, CMD_SLOT_MASK, SLOTS, USABLE,
   BOMB_TICKS, FLAME_TICKS, SPENT_FLAME_TICKS, STUCK_TICKS, STUCK_GRACE, INVULN_TICKS, ROUND_TICKS, SHRINK_EVERY,
-  START, MAX, HIT, TOUCH, ITEM_CHANCE, ITEM_WEIGHTS, SLIDE_TICKS, SPILL_MAX, JUMP_COOLDOWN, CMD_RATE, CMD_BURST, CMD_PER_TICK, CMD_QUEUE_MAX,
+  START, MAX, HIT, CRUSH, WIGGLE_NEED, WIGGLE_MORE, TOUCH, ITEM_CHANCE, ITEM_WEIGHTS, SLIDE_TICKS, SPILL_MAX, JUMP_COOLDOWN, CMD_RATE, CMD_BURST, CMD_PER_TICK, CMD_QUEUE_MAX,
 } from '../shared/constants.js';
 import { stepMove, jumpTarget, cellOf, idxOf, inBounds, overlapsCell, spiralOrder } from '../shared/sim.js';
 import { buildMap } from '../shared/maps.js';
@@ -55,7 +55,7 @@ export class Game {
       this.players.set(r.id, {
         id: r.id, name: r.name, char: r.char, team: mode === 'team' ? r.team : -1,
         x: s.cx * U, y: s.cy * U, dir: 2, state: ALIVE, t: 0, inv: 0,
-        bombs: START.bombs, range: START.range, spd: START.spd, push: 0, slots: [], jumpCd: 0,
+        bombs: START.bombs, range: START.range, spd: START.spd, push: 0, slots: [], jumpCd: 0, wiggle: 0, wdir: 0, escapes: 0,
         active: 0, by: 0, kills: 0, lastMove: -99,
         queue: [], budget: 0, ack: 0,
       });
@@ -167,7 +167,9 @@ export class Game {
           p.state = STUCK;
           p.t = STUCK_TICKS;
           p.by = f.owner;
-          this.events.push(['stuck', p.id]);
+          p.wiggle = 0;
+          p.wdir = 0;
+          this.events.push(['stuck', p.id, f.owner]); // 누구 폭탄에 갇혔는지
         }
       }
 
@@ -211,7 +213,8 @@ export class Game {
     if (p.state === ALIVE && flags & CMD_BOMB) this.placeBomb(p);
     const slot = (flags >> CMD_SLOT_SHIFT) & CMD_SLOT_MASK;
     if (slot && slot <= p.slots.length && this.useSlot(p, slot - 1, dir)) return; // 점프한 입력에서는 걷지 않는다
-    if (dir) {
+    if (dir && p.state === STUCK) this.wiggle(p, dir);
+    if (dir && p.state !== OUT) {
       if (stepMove(p, dir, (cx, cy) => this.solid(cx, cy, p))) p.lastMove = this.tick;
       else if (p.push && p.state === ALIVE) this.tryPush(p, dir);
       for (const b of this.bombs.values()) {
@@ -236,6 +239,21 @@ export class Game {
       return true;
     }
     return false;
+  }
+
+  /** 버둥 탈출: 갇힌 채 누르는 방향이 바뀔 때마다 한 번. 다 채우면 스스로 빠져나온다 */
+  wiggle(p, dir) {
+    if (dir === p.wdir) return;
+    p.wdir = dir;
+    if (this.over || STUCK_TICKS - p.t < STUCK_GRACE) return; // 갇힌 직후에는 버둥거려도 소용없다
+    if (++p.wiggle >= this.wiggleNeed(p)) {
+      p.escapes++;
+      this.free(p, p.id);
+    }
+  }
+
+  wiggleNeed(p) {
+    return WIGGLE_NEED + p.escapes * WIGGLE_MORE;
   }
 
   /** 점프 아이템: 한 칸을 넘어 두 칸 앞 빈칸에 내려앉는다 */
@@ -457,7 +475,7 @@ export class Game {
     this.events.push(['drop', cx, cy]);
     for (const p of this.players.values()) {
       if (p.state === OUT) continue;
-      if (Math.abs(p.x - cx * U) < HIT && Math.abs(p.y - cy * U) < HIT) this.eliminate(p, 0);
+      if (Math.abs(p.x - cx * U) < CRUSH && Math.abs(p.y - cy * U) < CRUSH) this.eliminate(p, 0);
     }
   }
 
@@ -496,8 +514,9 @@ export class Game {
       p: [...this.players.values()].map((p) => [
         p.id, p.x, p.y, p.dir, p.state, p.state === STUCK ? p.t : p.inv,
         p.bombs, p.range, p.spd, p.slots, p.ack, this.tick - p.lastMove < 5 ? 1 : 0, p.kills, p.push, p.jumpCd,
+        p.state === STUCK ? Math.floor((p.wiggle * 7) / this.wiggleNeed(p)) : 0, // 방울에 간 금 0~7
       ]),
-      b: [...this.bombs.values()].map((b) => [b.id, b.cx, b.cy, b.t, b.owner, [...b.pass]]),
+      b: [...this.bombs.values()].map((b) => [b.id, b.cx, b.cy, b.t, b.owner, [...b.pass], b.range]),
       f: [...this.flames.keys()],
       i: [...this.items.values()].map((it) => [it.id, it.cx, it.cy, it.type]),
       e: this.events,

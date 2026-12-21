@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COLS, ROWS, U, CELL, DIR, PSTATE, ITEM, CMD_BOMB, CMD_USE, BOMB_TICKS, FLAME_TICKS, STUCK_TICKS,
-  STUCK_GRACE, ROUND_TICKS, BASE_SPEED, MAX, SLOTS, slotFlag,
+  STUCK_GRACE, ROUND_TICKS, BASE_SPEED, MAX, SLOTS, slotFlag, WIGGLE_NEED, HIT,
 } from '../shared/constants.js';
 import { stepMove, idxOf, spiralOrder } from '../shared/sim.js';
 import { MAPS, buildMap } from '../shared/maps.js';
@@ -36,8 +36,9 @@ function run(g, n) {
 
 test('맵: 크기, 시작 위치 8곳, 벽에 갇힌 칸 없음', () => {
   for (const def of MAPS) {
-    assert.equal(def.quad.length, 7, def.id);
-    for (const row of def.quad) assert.equal(row.length, 8, def.id);
+    const rows = def.half || def.quad;
+    assert.equal(rows.length, def.half ? ROWS : 7, def.id);
+    for (const row of rows) assert.equal(row.length, 8, def.id);
     const m = buildMap(def.id);
     assert.equal(m.grid.length, COLS * ROWS);
     assert.equal(m.spawns.length, 8, def.id);
@@ -56,7 +57,8 @@ test('맵: 크기, 시작 위치 8곳, 벽에 갇힌 칸 없음', () => {
         const nx = x + dx;
         const ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
-        if (m.grid[idxOf(nx, ny)] !== CELL.WALL) stack.push(idxOf(nx, ny));
+        const c = m.grid[idxOf(nx, ny)];
+        if (c !== CELL.WALL && c !== CELL.WATER) stack.push(idxOf(nx, ny));
         else if (m.divided && nx === (COLS - 1) / 2 && dy === 0) {
           // 점프: 가운데 벽 한 칸을 넘어 반대편으로
           const lx = nx + dx;
@@ -69,7 +71,7 @@ test('맵: 크기, 시작 위치 8곳, 벽에 갇힌 칸 없음', () => {
       const jumps = m.items.filter((it) => it.type === ITEM.JUMP);
       assert.ok(jumps.some((it) => it.cx < (COLS - 1) / 2) && jumps.some((it) => it.cx > (COLS - 1) / 2), `${def.id}: 양쪽에 점프 아이템`);
     }
-    const open = [...m.grid].filter((c) => c !== CELL.WALL).length;
+    const open = [...m.grid].filter((c) => c !== CELL.WALL && c !== CELL.WATER).length;
     assert.equal(seen.size, open, `${def.id}: 벽으로 막힌 구역이 있음`);
 
     // 시작 위치 주변에 첫 폭탄을 피할 빈칸이 있어야 한다 (빈칸 3칸 이상 연결)
@@ -112,8 +114,48 @@ test('이동: 통로에서 어긋나 있으면 중심으로 미끄러진 뒤 전
   for (let i = 0; i < 40; i++) stepMove(p, DIR.RIGHT, solid);
   assert.equal(p.y, 2 * U);
   assert.ok(p.x > 0);
-  // 항상 한 축은 칸에 맞아 있어야 한다
-  assert.ok(p.x % U === 0 || p.y % U === 0);
+});
+
+test('이동: 빈 땅에서 →↑를 짧게 번갈아 누르면 계단식으로 올라간다', () => {
+  const solid = (cx, cy) => cx < 0 || cy < 0 || cx > 14 || cy > 12;
+  for (const tap of [4, 8, 12]) {
+    const p = { x: 2 * U, y: 10 * U, dir: 2, state: ALIVE, spd: 0 };
+    for (let r = 0; r < 5; r++) {
+      for (let i = 0; i < tap; i++) stepMove(p, DIR.RIGHT, solid);
+      for (let i = 0; i < tap; i++) stepMove(p, DIR.UP, solid);
+    }
+    const moved = 5 * tap * BASE_SPEED;
+    assert.equal(p.x, 2 * U + moved, `${tap}틱씩: 오른쪽으로 누른 만큼 감`);
+    assert.equal(p.y, 10 * U - moved, `${tap}틱씩: 위로 누른 만큼 감`);
+  }
+});
+
+test('이동: 두 줄에 걸친 채 한 줄이 막힌 통로로 가면 열린 줄로 미끄러져 들어간다', () => {
+  // (3,2)만 벽. y=2.4에서 오른쪽으로 → x=2 경계에서 2행은 막혔으니 3행으로 미끄러져 지나간다
+  const solid = (cx, cy) => cx < 0 || cy < 0 || cx > 6 || cy > 6 || (cx === 3 && cy === 2);
+  const p = { x: 2 * U, y: 2400, dir: 4, state: ALIVE, spd: 0 };
+  for (let i = 0; i < 90; i++) stepMove(p, DIR.RIGHT, solid);
+  assert.equal(p.y, 3 * U);
+  assert.equal(p.x, 6 * U);
+});
+
+test('물: 걸어 들어갈 수 없지만 폭발 줄기는 넘어간다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 5, 5);
+  const b = place(g, 2, 8, 5);
+  a.range = 3;
+  g.grid[idxOf(6, 5)] = CELL.WATER;
+  g.grid[idxOf(7, 5)] = CELL.WATER;
+  cmd(g, 1, 0, CMD_BOMB);
+  g.step();
+  place(g, 1, 5, 9);
+  run(g, BOMB_TICKS);
+  assert.ok(g.flames.has(idxOf(8, 5)), '물 두 칸 건너편까지 줄기가 닿음');
+  assert.equal(b.state, STUCK, '물 건너편 사람이 갇힘');
+
+  const p = { x: 5 * U, y: 5 * U, dir: 4, state: ALIVE, spd: 0 };
+  for (let i = 0; i < 30; i++) stepMove(p, DIR.RIGHT, (cx, cy) => g.solid(cx, cy, p));
+  assert.equal(p.x, 5 * U, '물 앞에서 멈춤');
 });
 
 test('폭탄: 범위만큼 십자로 터지고 블록에서 멈춘다', () => {
@@ -245,6 +287,55 @@ test('개인전: 폭발에 맞으면 갇히고, 시간이 지나면 탈락해 �
   assert.equal(g.over, true);
   assert.deepEqual(g.result, { type: 'player', id: 2 });
   assert.deepEqual(g.winners(), [2]);
+});
+
+test('버둥 탈출: 갇힌 채 ←→를 번갈아 누르면 빠져나온다. 같은 방향을 계속 누르거나 갇힌 직후엔 소용없다', () => {
+  const g = emptyGame(roster2);
+  const a = place(g, 1, 3, 3);
+  place(g, 2, 12, 10);
+  a.state = STUCK;
+  a.t = STUCK_TICKS;
+  for (let i = 0; i < STUCK_GRACE - 2; i++) {
+    cmd(g, 1, i % 2 ? DIR.LEFT : DIR.RIGHT);
+    g.step();
+  }
+  assert.equal(a.wiggle, 0, '갇힌 직후 버둥거림은 세지 않음');
+  for (let i = 0; i < 60; i++) {
+    cmd(g, 1, DIR.LEFT);
+    g.step();
+  }
+  assert.ok(a.wiggle <= 1, '같은 방향을 누르고 있으면 한 번만 셈');
+  for (let i = 0; i < WIGGLE_NEED * 2 && a.state === STUCK; i++) {
+    cmd(g, 1, i % 2 ? DIR.LEFT : DIR.RIGHT);
+    g.step();
+  }
+  assert.equal(a.state, ALIVE, '빠져나옴');
+  assert.ok(a.inv > 0, '빠져나온 직후 무적');
+  assert.ok(g.events.some((e) => e[0] === 'free' && e[1] === 1 && e[2] === 1));
+  // 두 번째 탈출은 더 많이 버둥거려야 한다
+  a.state = STUCK;
+  a.t = STUCK_TICKS;
+  a.wiggle = 0;
+  let n = 0;
+  for (let i = 0; i < STUCK_GRACE; i++) g.step();
+  while (a.state === STUCK && n < 200) {
+    cmd(g, 1, n % 2 ? DIR.LEFT : DIR.RIGHT);
+    g.step();
+    n++;
+  }
+  assert.ok(n > WIGGLE_NEED + 5, `두 번째 탈출은 ${n}번 만에 (첫 번째보다 많이)`);
+});
+
+test('폭발 판정: 몸이 절반 넘게 불길에 들어가야 맞는다', () => {
+  for (const [dx, hit] of [[HIT - 1, true], [HIT, false], [500, true], [600, false]]) {
+    const g = emptyGame(roster2);
+    const a = place(g, 1, 5, 5);
+    place(g, 2, 12, 10);
+    a.x = 5 * U + dx; // 5번 칸 중심에서 오른쪽으로 dx만큼
+    g.flames.set(idxOf(5, 5), { t: 10, owner: 2 });
+    g.step();
+    assert.equal(a.state === STUCK, hit, `칸 중심에서 ${dx} 떨어지면 ${hit ? '맞음' : '안 맞음'}`);
+  }
 });
 
 test('개인전: 갇힌 상대를 건드리면 바로 탈락시킨다', () => {

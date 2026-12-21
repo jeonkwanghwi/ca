@@ -27,7 +27,6 @@ function check(g) {
     assert.equal(p.active, owned.get(p.id) || 0, '놓은 폭탄 수가 맞음');
     if (p.state === PSTATE.OUT) continue;
     assert.ok(p.x >= 0 && p.x <= (COLS - 1) * U && p.y >= 0 && p.y <= (ROWS - 1) * U, '맵 안에 있음');
-    assert.ok(p.x % U === 0 || p.y % U === 0, '한 축은 칸에 맞아 있음');
     assert.equal(g.grid[idxOf(cellOf(p.x), cellOf(p.y))], CELL.EMPTY, '벽이나 블록 속에 있지 않음');
   }
 }

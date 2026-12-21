@@ -3,7 +3,7 @@ import {
   COLS, U, CELL, PSTATE, ITEM, CMD_BOMB, CMD_SLOT_SHIFT, CMD_SLOT_MASK, TICK_MS, ROUND_TICKS, JUMP_COOLDOWN,
 } from '/shared/constants.js';
 import { stepMove, jumpTarget, cellOf, idxOf, inBounds, overlapsCell } from '/shared/sim.js';
-import { getMap } from '/shared/maps.js';
+import { getMap, buildMap } from '/shared/maps.js';
 
 const { ALIVE, OUT } = PSTATE;
 const INTERP_MS = 90;
@@ -16,6 +16,9 @@ export class ClientGame {
     this.mode = start.mode;
     this.mapName = map.name;
     this.theme = map.theme;
+    const built = buildMap(map.id);
+    this.bush = built.bush; // 덤불 칸 (그리기와 숨기 전용)
+    this.dark = built.dark; // 어둠 동굴: 내 주변만 보임
     this.grid = Uint8Array.from(start.grid, Number);
     this.gridVersion = 1;
     this.players = new Map();
@@ -150,6 +153,7 @@ export class ClientGame {
       p.kills = e[12];
       p.push = e[13];
       p.jumpCd = e[14];
+      p.wig = e[15] || 0; // 갇혔을 때 버둥거려 방울에 간 금 0~7
       if (p.id === this.myId) {
         this.reconcile(p, e[10], now);
       } else {
@@ -159,11 +163,11 @@ export class ClientGame {
     }
 
     const bombs = new Map();
-    for (const [id, cx, cy, t, owner, pass] of msg.b) {
+    for (const [id, cx, cy, t, owner, pass, range] of msg.b) {
       const idx = idxOf(cx, cy);
       const prev = this.bombs.get(idx);
       const ghost = this.ghost.get(idx);
-      bombs.set(idx, { id, cx, cy, t, owner, pass, at: now, born: prev && prev.id === id ? prev.born : ghost ? ghost.born : now });
+      bombs.set(idx, { id, cx, cy, t, owner, pass, range: range || 1, at: now, born: prev && prev.id === id ? prev.born : ghost ? ghost.born : now });
     }
     this.bombs = bombs;
     for (const [idx, g] of this.ghost) if (bombs.has(idx) || now > g.until) this.ghost.delete(idx);

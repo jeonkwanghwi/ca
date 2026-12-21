@@ -34,8 +34,8 @@ try {
   }
   const [a] = pages;
   await a.waitForFunction(() => window.__mp.state.room.players.length === 2);
-  await a.click('#maps button[data-map="dusk"]');
-  await a.waitForFunction(() => window.__mp.state.room.map === 'dusk');
+  await a.click('#maps button[data-map="vault"]');
+  await a.waitForFunction(() => window.__mp.state.room.map === 'vault');
   await pages[1].click('#ready');
   await a.waitForFunction(() => window.__mp.state.room.players.every((p, i) => i === 0 || p.ready));
   await a.click('#start');

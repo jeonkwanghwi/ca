@@ -84,7 +84,9 @@ export class Bot {
         for (let i = 1; i <= range; i++) {
           const cx = b.cx + DX[d] * i;
           const cy = b.cy + DY[d] * i;
-          if (!inBounds(cx, cy) || g.grid[idxOf(cx, cy)] !== CELL.EMPTY) break;
+          if (!inBounds(cx, cy)) break;
+          const cell = g.grid[idxOf(cx, cy)];
+          if (cell === CELL.WALL || cell === CELL.BLOCK) break; // 물 위로는 줄기가 지나간다
           danger.add(idxOf(cx, cy));
         }
       }
@@ -141,6 +143,11 @@ export class Bot {
     if (me.state === PSTATE.STUCK) {
       const i = me.slots.indexOf(ITEM.SODA);
       if (i >= 0) this.send({ t: 'in', c: [[++this.seq, 0, slotFlag(i + 1)]] });
+      else {
+        // 소다가 없으면 ←→ 연타로 버둥거린다 (사람 손 빠르기쯤: 초당 7번쯤 방향을 바꾼다)
+        this.mash = ((this.mash || 0) + 1) % 17;
+        this.send({ t: 'in', c: [[++this.seq, this.mash < 8 ? 3 : 4, 0]] });
+      }
       return;
     }
     const cx = cellOf(me.x);
@@ -153,8 +160,16 @@ export class Bot {
 
     if (aligned && !this.path.length) {
       const danger = this.dangerMap();
+      // 갇힌 사람이 가까이 있으면 먼저 달려가 터뜨린다(팀전에서 같은 편이면 구출)
+      const prey = new Set();
+      for (const p of g.players.values()) {
+        if (p.id !== this.id && p.state === PSTATE.STUCK) prey.add(idxOf(cellOf(p.x), cellOf(p.y)));
+      }
+      const hunt = prey.size && !danger.has(here) ? this.bfs(cx, cy, (idx) => prey.has(idx), null, 12) : null;
       if (danger.has(here)) {
         this.path = this.bfs(cx, cy, (idx) => !danger.has(idx)) || [];
+      } else if (hunt && !hunt.some((s) => danger.has(idxOf(s.cx, s.cy)))) {
+        this.path = hunt;
       } else if (this.wait > 0) {
         this.wait--;
       } else {

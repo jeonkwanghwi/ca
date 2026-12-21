@@ -4,7 +4,7 @@ import { MAPS, buildMap, getMap } from '/shared/maps.js';
 import { Net } from './net.js';
 import { Input } from './input.js';
 import { ClientGame } from './game.js';
-import { Renderer, paintItemIcon, paintMapPreview, ITEM_TEXT, ITEM_COLOR } from './render.js';
+import { Renderer, paintItemIcon, paintMapPreview, paintTitleStrip, ITEM_TEXT, ITEM_COLOR } from './render.js';
 import { CHARS, paintAvatar } from './chars.js';
 import { initAudio, sfx, isMuted, setMuted, startBgm, speedUpBgm, stopBgm } from './audio.js';
 
@@ -177,9 +177,9 @@ function showMapView(id) {
     return;
   }
   const m = buildMap(id);
-  paintMapPreview(cv, m.grid, m.theme, m.spawns);
+  paintMapPreview(cv, m.grid, m.theme, m.spawns, m.bush);
   swapMapView();
-  $('map-view-name').textContent = m.name;
+  $('map-view-name').replaceChildren(m.name, el('span', 'map-tag', m.tag || ''));
   $('map-view-desc').textContent = m.desc || '';
 }
 function buildMapButtons() {
@@ -212,6 +212,9 @@ function buildCharButtons() {
     b.dataset.char = i;
     const cv = el('canvas');
     cv.dataset.size = '46';
+    cv.className = 'live';
+    cv.dataset.char = i;
+    b.title = c.desc;
     b.append(cv, el('div', null, c.name));
     box.append(b);
     paintAvatar(cv, i);
@@ -241,25 +244,18 @@ function buildTeamButtons() {
 }
 buildMapButtons();
 
-// 홈: 실제 캐릭터와 맵을 미리 보여 준다
+// 홈: 실제 캐릭터를 보여 준다
 function buildHomePreview() {
   const lineup = $('lineup');
   CHARS.forEach((c, i) => {
     const cv = el('canvas');
     cv.dataset.size = '44';
-    cv.title = c.name;
+    cv.title = `${c.name}: ${c.desc}`;
+    cv.className = 'live';
+    cv.dataset.char = i;
     lineup.append(cv);
     paintAvatar(cv, i);
   });
-  const maps = $('home-maps');
-  for (const def of MAPS) {
-    const fig = el('figure');
-    const cv = el('canvas');
-    cv.dataset.w = '72';
-    fig.append(cv, el('figcaption', null, def.name));
-    maps.append(fig);
-    paintMapPreview(cv, buildMap(def.id).grid, def.theme);
-  }
 }
 buildHomePreview();
 buildCharButtons();
@@ -390,6 +386,9 @@ function renderLobby() {
     if (p.id !== room.host && p.ready) badges.append(el('span', 'badge ready', '준비'));
     const cv = el('canvas');
     cv.dataset.size = '76';
+    cv.className = 'live';
+    cv.dataset.char = p.char;
+    if (team) cv.dataset.ring = TEAMS[p.team].color;
     s.append(badges, cv, el('div', 'nm', p.name), el('div', 'sub', `${CHARS[p.char].name} · ${p.wins}승`));
     if (team) s.style.borderColor = TEAMS[p.team].color;
     slots.append(s);
@@ -397,6 +396,7 @@ function renderLobby() {
   }
 
   for (const b of $('chars').children) b.classList.toggle('on', me && Number(b.dataset.char) === me.char);
+  if (me) $('char-desc').textContent = CHARS[me.char].desc;
   $('team-box').classList.toggle('hidden', !team);
   for (const b of $('teams').children) {
     const on = me && Number(b.dataset.team) === me.team;
@@ -452,7 +452,7 @@ function buildStats() {
     statEls[key] = { box: s, num, last: -1 };
   }
   // 쓰는 아이템 칸 1~6: 숫자 키로 쓴다
-  const bar = el('div', 'hotbar');
+  const bar = $('hotbar');
   for (let i = 0; i < SLOTS; i++) {
     const s = el('div', 'hslot empty');
     const cv = el('canvas');
@@ -461,7 +461,6 @@ function buildStats() {
     bar.append(s);
     slotEls.push({ box: s, cv, type: -1 });
   }
-  box.append(bar);
 }
 const slotEls = [];
 buildStats();
@@ -518,6 +517,7 @@ function startGame(msg) {
   state.acc = 0;
   renderer.fx.length = 0;
   renderer.bubbles.clear();
+  if (!msg.late) renderer.dropIn();
   $('feed').replaceChildren();
   $('announce').classList.remove('show');
   streak.n = 0;
@@ -540,7 +540,7 @@ function startGame(msg) {
     const left = ends - performance.now();
     const n = Math.ceil(left / 1000);
     if (left <= 0) {
-      overlay.replaceChildren(el('div', 'count', '시작!'));
+      overlay.replaceChildren(el('div', 'count go', '시작!'));
       sfx.go();
       startBgm();
       state.cdTimer = setTimeout(() => {
@@ -549,8 +549,17 @@ function startGame(msg) {
       return;
     }
     if (n !== shown) {
+      // 첫 숫자와 함께 맵 이름을 보여 주고, 숫자만 바꿔 끼운다
+      if (!shown) {
+        const intro = el('div', 'intro');
+        intro.append(el('div', 'stage-name', game.mapName), el('div', 'stage-mode', game.mode === 'team' ? '팀전' : '개인전'));
+        overlay.replaceChildren(intro);
+      }
       shown = n;
-      overlay.replaceChildren(el('div', 'count', String(n)));
+      const intro = overlay.querySelector('.intro');
+      const old = intro && intro.querySelector('.count');
+      if (old) old.remove();
+      if (intro) intro.append(el('div', 'count', String(n)));
       sfx.tick();
     }
     state.cdTimer = setTimeout(tick, 50);
@@ -593,8 +602,13 @@ function onEvent(e) {
       sfx.stuck();
       const p = game.players.get(e[1]);
       const soda = p && e[1] === game.myId ? p.slots.indexOf(ITEM.SODA) : -1;
-      const mine = soda >= 0 ? `갇혔다! ${soda + 1}번 = 탈출 소다` : '갇혔다! 도와줘!';
-      if (p) renderer.floatText(p.x / U, p.y / U, e[1] === game.myId ? mine : '갇힘!', '#2f86e0', e[1] === game.myId);
+      const mine = soda >= 0 ? `갇혔다! ${soda + 1}번 소다 또는 ←→ 연타` : '갇혔다! ←→ 연타!';
+      // 내 폭탄으로 상대를 가뒀을 때는 금색으로 크게: 이제 가서 터뜨리면 된다
+      const trapped = e[2] === game.myId && e[1] !== game.myId && !(game.mode === 'team' && p && game.me && p.team === game.me.team);
+      if (p) renderer.floatText(p.x / U, p.y / U, e[1] === game.myId ? mine : trapped ? '가뒀다! 터뜨려!' : '갇힘!', trapped ? '#ffcf4a' : '#2f86e0', e[1] === game.myId || trapped);
+      const owner = game.players.get(e[2]);
+      if (p && e[2] === e[1]) feed([p.name, nameColor(game, p)], ' 님이 자기 폭탄에 갇혔어요');
+      else if (p && owner) feed([owner.name, nameColor(game, owner)], ' 님 폭탄에 ', [p.name, nameColor(game, p)], ' 님이 갇혔어요');
       break;
     }
     case 'free': {
@@ -602,6 +616,7 @@ function onEvent(e) {
       const p = game.players.get(e[1]);
       const by = game.players.get(e[2]);
       if (p) renderer.floatText(p.x / U, p.y / U, e[2] === e[1] ? '탈출!' : '구출!', '#36b37e', true);
+      if (p && e[2] === e[1] && e[1] !== game.myId) feed([p.name, nameColor(game, p)], ' 님이 버둥거려 탈출!');
       if (by && e[2] !== e[1]) feed([by.name, nameColor(game, by)], ' 님이 ', [p ? p.name : '?', p && nameColor(game, p)], ' 님을 구출!');
       break;
     }
@@ -612,9 +627,18 @@ function onEvent(e) {
     case 'sd':
       sfx.alarm();
       speedUpBgm();
-      toast('서든데스! 바깥부터 벽이 떨어집니다.');
+      announce('서든데스!', 'warn');
+      alarm();
       break;
   }
+}
+
+/** 판 테두리가 빨갛게 세 번 깜빡인다 (서든데스) */
+function alarm() {
+  const wrap = document.querySelector('.board-wrap');
+  wrap.classList.remove('alarm');
+  void wrap.offsetWidth;
+  wrap.classList.add('alarm');
 }
 
 // 처치 알림: 오른쪽 위 기록 + 내가 잡았을 때 크게, 연속 처치는 더 크게
@@ -656,10 +680,15 @@ function onOut(game, id, by) {
   }
   if (id === game.myId) announce('탈락… 관전 중', true);
 }
-function announce(text, dim = false) {
+/** kind: true 또는 'dim' 흐리게, 'warn' 빨갛게 */
+function announce(text, kind = false) {
   const a = $('announce');
   a.textContent = text;
-  a.classList.toggle('dim', dim);
+  a.classList.toggle('dim', kind === true || kind === 'dim');
+  a.classList.toggle('warn', kind === 'warn');
+  if (kind === 'warn') {
+    a.dataset.sub = '바깥부터 벽이 떨어져요';
+  } else delete a.dataset.sub;
   a.classList.remove('show');
   void a.offsetWidth; // 애니메이션 다시 시작
   a.classList.add('show');
@@ -684,20 +713,44 @@ function showResult(msg) {
   }
   const h = el('h3', null, title);
   if (msg.result.type === 'team') h.style.color = TEAMS[msg.result.team].color;
-  banner.append(h, el('p', null, game.me ? (won ? '이겼어요! 곧 대기실로 돌아갑니다.' : '곧 대기실로 돌아갑니다.') : '곧 대기실로 돌아갑니다.'));
+  // 우승한 캐릭터를 크게 세운다 (팀전이면 이긴 팀 전원)
+  const podium = el('div', 'podium');
+  const champs = msg.winners.map((id) => game.players.get(id)).filter(Boolean).slice(0, 4);
+  champs.forEach((p, i) => {
+    const fig = el('figure');
+    const cv = el('canvas');
+    cv.dataset.size = champs.length > 1 ? '72' : '104';
+    fig.style.animationDelay = `${120 + i * 50}ms`;
+    fig.append(cv, el('figcaption', null, p.name));
+    podium.append(fig);
+  });
+  banner.append(h);
+  if (champs.length) banner.append(podium);
+  banner.append(el('p', null, game.me ? (won ? '이겼어요! 곧 대기실로 돌아갑니다.' : '곧 대기실로 돌아갑니다.') : '곧 대기실로 돌아갑니다.'));
   const kills = new Map(msg.kills);
   const rows = [...game.players.values()].sort((a, b) =>
     msg.winners.includes(b.id) - msg.winners.includes(a.id) || (kills.get(b.id) || 0) - (kills.get(a.id) || 0));
   const table = el('table', 'result-table');
+  const avatars = [];
   rows.forEach((p, i) => {
-    const tr = el('tr', msg.winners.includes(p.id) ? 'win' : '');
-    tr.append(el('td', 'num', `${i + 1}`), el('td', null, p.name + (p.id === state.myId ? ' (나)' : '')),
+    const tr = el('tr', (msg.winners.includes(p.id) ? 'win' : '') + (p.id === state.myId ? ' mine' : ''));
+    tr.style.animationDelay = `${200 + i * 40}ms`;
+    const who = el('td', 'who');
+    const cv = el('canvas');
+    cv.dataset.size = '28';
+    who.append(cv, el('span', null, p.name + (p.id === state.myId ? ' (나)' : '')));
+    avatars.push([cv, p.char]);
+    tr.append(el('td', 'num', `${i + 1}`), who,
       el('td', null, msg.winners.includes(p.id) ? '승리' : ''), el('td', 'num', `처치 ${kills.get(p.id) || 0}`));
     table.append(tr);
   });
   banner.append(table);
   overlay.replaceChildren(banner);
   overlay.classList.remove('hidden');
+  // 캔버스는 화면에 붙은 뒤에 그려야 크기를 안다
+  podium.querySelectorAll('canvas').forEach((cv, i) => paintAvatar(cv, champs[i].char, msg.result.type === 'team' ? TEAMS[champs[i].team].color : null));
+  for (const [cv, ch] of avatars) paintAvatar(cv, ch);
+  if (msg.result.type !== 'draw') renderer.confetti();
   if (won) sfx.win();
   else sfx.lose();
 }
@@ -741,6 +794,22 @@ function updateHud(game) {
   }
 }
 
+// 첫 화면과 대기실의 캐릭터를 살아 움직이게: 고른 캐릭터는 제자리 걸음으로 버릇을 보여 준다
+const STILL = window.matchMedia('(prefers-reduced-motion: reduce)');
+let avatarAt = 0;
+function animateAvatars(now) {
+  if (STILL.matches) {
+    if (!avatarAt && state.screen === 'home') paintTitleStrip($('title-strip'), 1, true), (avatarAt = now);
+    return;
+  }
+  if (now - avatarAt < 33) return; // 초당 30번이면 충분
+  avatarAt = now;
+  if (state.screen === 'home') paintTitleStrip($('title-strip'), now / 1000);
+  $(state.screen).querySelectorAll('canvas.live').forEach((cv, i) => {
+    paintAvatar(cv, Number(cv.dataset.char), cv.dataset.ring || null, { t: now / 1000 + i * 0.37, moving: !!cv.closest('button.on') });
+  });
+}
+
 function frame() {
   requestAnimationFrame(frame);
   // rAF가 넘겨주는 시각은 프레임 시작 시각이라 메시지 수신 시각보다 과거일 수 있다. 한 가지 시계만 쓴다.
@@ -748,6 +817,7 @@ function frame() {
   const dt = Math.min(100, now - (state.last || now));
   state.last = now;
   const game = state.game;
+  if (state.screen !== 'play') animateAvatars(now);
   if (!game || state.screen !== 'play') return;
   const phase = state.room ? state.room.phase : 'lobby';
   if (phase === 'play' || phase === 'result') {
