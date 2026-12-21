@@ -2,7 +2,7 @@
 import {
   COLS, ROWS, U, CELL, DX, DY, PSTATE, ITEM, CMD_BOMB, CMD_SLOT_SHIFT, CMD_SLOT_MASK, SLOTS, USABLE,
   BOMB_TICKS, FLAME_TICKS, SPENT_FLAME_TICKS, STUCK_TICKS, STUCK_GRACE, INVULN_TICKS, ROUND_TICKS, SHRINK_EVERY,
-  START, MAX, HIT, CRUSH, WIGGLE_NEED, WIGGLE_MORE, TOUCH, ITEM_CHANCE, ITEM_WEIGHTS, SLIDE_TICKS, SPILL_MAX, JUMP_COOLDOWN, CMD_RATE, CMD_BURST, CMD_PER_TICK, CMD_QUEUE_MAX,
+  START, MAX, HIT, HIT_SIDE, CRUSH, WIGGLE_NEED, WIGGLE_MORE, TOUCH, ITEM_CHANCE, ITEM_WEIGHTS, SLIDE_TICKS, SPILL_MAX, JUMP_COOLDOWN, CMD_RATE, CMD_BURST, CMD_PER_TICK, CMD_QUEUE_MAX,
 } from '../shared/constants.js';
 import { stepMove, jumpTarget, cellOf, idxOf, inBounds, overlapsCell, spiralOrder } from '../shared/sim.js';
 import { buildMap } from '../shared/maps.js';
@@ -431,10 +431,23 @@ export class Game {
       for (let cx = x0; cx <= x0 + 1; cx++) {
         if (!inBounds(cx, cy)) continue;
         const f = this.flames.get(idxOf(cx, cy));
-        if (f && !f.spent && Math.abs(p.x - cx * U) < HIT && Math.abs(p.y - cy * U) < HIT) return f;
+        if (!f || f.spent) continue;
+        // 가로로만 이어진 줄기면 위아래 옆면을, 세로로만 이어진 줄기면 좌우 옆면을 봐준다.
+        // 줄기 끝·가로지르기·폭탄 한가운데(가로세로 모두)는 그대로 HIT로 맞는다.
+        const across = this.isFlame(cx - 1, cy) || this.isFlame(cx + 1, cy);
+        const along = this.isFlame(cx, cy - 1) || this.isFlame(cx, cy + 1);
+        const hx = along && !across ? HIT_SIDE : HIT;
+        const hy = across && !along ? HIT_SIDE : HIT;
+        if (Math.abs(p.x - cx * U) < hx && Math.abs(p.y - cy * U) < hy) return f;
       }
     }
     return null;
+  }
+
+  isFlame(cx, cy) {
+    if (!inBounds(cx, cy)) return false;
+    const f = this.flames.get(idxOf(cx, cy));
+    return !!f && !f.spent;
   }
 
   free(p, by) {

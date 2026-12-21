@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COLS, ROWS, U, CELL, DIR, PSTATE, ITEM, CMD_BOMB, CMD_USE, BOMB_TICKS, FLAME_TICKS, STUCK_TICKS,
-  STUCK_GRACE, ROUND_TICKS, BASE_SPEED, MAX, SLOTS, slotFlag, WIGGLE_NEED, HIT,
+  STUCK_GRACE, ROUND_TICKS, BASE_SPEED, MAX, SLOTS, slotFlag, WIGGLE_NEED, HIT, HIT_SIDE,
 } from '../shared/constants.js';
 import { stepMove, idxOf, spiralOrder } from '../shared/sim.js';
 import { MAPS, buildMap } from '../shared/maps.js';
@@ -335,6 +335,26 @@ test('폭발 판정: 몸이 절반 넘게 불길에 들어가야 맞는다', () 
     g.flames.set(idxOf(5, 5), { t: 10, owner: 2 });
     g.step();
     assert.equal(a.state === STUCK, hit, `칸 중심에서 ${dx} 떨어지면 ${hit ? '맞음' : '안 맞음'}`);
+  }
+});
+
+test('선 걸치기: 가로 물줄기 옆에 걸친 건 봐주고, 줄기 끝으로 들어가거나 가로지르면 맞는다', () => {
+  const cases = [
+    // [x 위치, y 위치, 맞는지] — 줄기는 (4,5)~(6,5) 가로
+    [5 * U, 5 * U + HIT_SIDE + 50, false], // 아래쪽 옆면에 걸침: 봐줌
+    [5 * U, 5 * U - HIT_SIDE - 50, false], // 위쪽 옆면에 걸침: 봐줌
+    [5 * U, 5 * U + HIT_SIDE - 50, true], // 많이 들어감: 맞음
+    [6 * U + HIT - 50, 5 * U, true], // 줄기 끝으로 들어감: 그대로 맞음
+  ];
+  for (const [x, y, hit] of cases) {
+    const g = emptyGame(roster2);
+    const a = place(g, 1, 5, 5);
+    place(g, 2, 12, 10);
+    a.x = x;
+    a.y = y;
+    for (const cx of [4, 5, 6]) g.flames.set(idxOf(cx, 5), { t: 10, owner: 2 });
+    g.step();
+    assert.equal(a.state === STUCK, hit, `(${x}, ${y}) ${hit ? '맞음' : '안 맞음'}`);
   }
 });
 

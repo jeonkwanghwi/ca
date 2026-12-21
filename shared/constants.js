@@ -45,7 +45,8 @@ export const BASE_SPEED = 62; // 틱당 이동량 (약 3.7칸/초)
 export const SPEED_STEP = 8;
 export const STUCK_SPEED = 12;
 
-export const HIT = 550; // 폭발 판정: 칸 중심에서 이 거리 안이면 맞음 (몸이 절반 넘게 불길에 들어가야 맞는다)
+export const HIT = 550; // 폭발 판정: 칸 중심에서 이 거리 안이면 맞음 (몸이 절반쯤 불길에 들어가야 맞는다)
+export const HIT_SIDE = 400; // 물줄기 옆면 판정: 줄기 옆에 걸친 건 몸이 60% 넘게 들어가야 맞는다(선 걸치기)
 export const CRUSH = 600; // 서든데스 벽에 깔리는 판정
 export const TOUCH = 620; // 플레이어끼리 닿는 판정
 
